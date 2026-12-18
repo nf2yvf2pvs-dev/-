@@ -1,0 +1,807 @@
+<title>Ясауитану Quest</title>
+<meta name="claude:search" content="Пиксельная игра-платформер для заучивания ответов на вопросы по Ясауитану. Герой идёт вперёд, появляются монстры с вопросами, нужно выбрать правильный ответ. 24 уровня, смена сезонов (весна, лето, осень, зима), жизни, звёзды, повтор ошибок. Похожа на обучающую аркаду-викторину.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&family=Nunito:wght@600;800&display=swap">
+<style>
+/* Layout: one full-bleed pixel stage; a glass question sheet docks at the bottom; menus float over the scene. */
+:root{
+  --ink:#0b241e; --ink2:#12362d; --leaf:#7be35a; --leaf-d:#3fa83a; --mint:#74e8c4;
+  --pink:#ff7fae; --gold:#ffd35a; --cream:#f2fff0; --danger:#ff6b7f; --ok:#2fbf62;
+  --glass:rgba(9,32,26,.88); --line:rgba(116,232,196,.38);
+  --f-display:'Comfortaa','Nunito',system-ui,sans-serif; --f-body:'Nunito',system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{background:var(--ink);color:var(--cream);font-family:var(--f-body);font-weight:600;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.app{position:relative;height:100%;width:100%}
+.stage{position:absolute;inset:0;overflow:hidden;background:#0b241e}
+#cv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(4,18,14,.55) 100%)}
+.flash{position:absolute;inset:0;pointer-events:none;background:#ff2d55;opacity:0;transition:opacity .25s}
+.flash.on{opacity:.28;transition:none}
+
+/* HUD */
+.hud{position:absolute;top:0;left:0;right:0;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px max(16px,env(safe-area-inset-left,0px)) 0 max(16px,env(safe-area-inset-right,0px));pointer-events:none;z-index:5}
+.hud>*{pointer-events:auto}
+.pill{display:flex;align-items:center;gap:10px;background:var(--glass);border:2px solid var(--line);border-radius:999px;padding:6px 14px 6px 8px;backdrop-filter:blur(6px)}
+.portrait{width:50px;height:50px;border-radius:50%;background:linear-gradient(#bfa6ff,#7d5ce0);border:2px solid var(--pink);display:grid;place-items:center;overflow:hidden;flex:none}
+#portrait{width:66px;height:66px;image-rendering:pixelated;margin-top:6px}
+.hearts{display:flex;gap:4px}
+.hearts svg{width:24px;height:18px;display:block}
+.hearts svg.pop{animation:pop .4s}
+@keyframes pop{40%{transform:scale(1.5)}}
+.hud-r{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.chip{display:flex;flex-direction:column;gap:2px;background:var(--glass);border:2px solid var(--line);border-radius:16px;padding:6px 12px;min-width:92px;backdrop-filter:blur(6px)}
+.chip b{font-family:var(--f-display);font-size:14px;letter-spacing:.02em}
+.chip small{font-size:11px;opacity:.75;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.bar{height:8px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--leaf),var(--mint));border-radius:99px;transition:width .4s}
+.iconbtn{width:44px;height:44px;border-radius:50%;background:var(--glass);border:2px solid var(--line);display:grid;place-items:center;backdrop-filter:blur(6px);padding:0}
+.iconbtn:hover{border-color:var(--mint)}
+.iconbtn svg{width:20px;height:20px;fill:var(--cream)}
+.banner{position:absolute;top:84px;left:50%;transform:translate(-50%,-30px);opacity:0;pointer-events:none;z-index:6;background:var(--glass);border:2px solid var(--gold);border-radius:18px;padding:10px 22px;text-align:center;transition:transform .45s,opacity .45s;max-width:90%}
+.banner.on{transform:translate(-50%,0);opacity:1}
+.banner b{display:block;font-family:var(--f-display);font-size:clamp(18px,3vw,26px);color:var(--gold)}
+.banner span{font-size:13px;opacity:.85}
+
+/* Question sheet */
+.panel{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(1100px,100%);max-height:var(--pmax,40%);overflow:auto;z-index:4;background:linear-gradient(#10382f,#0a211b);border:3px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:14px max(16px,env(safe-area-inset-left,0px)) 16px max(16px,env(safe-area-inset-right,0px));box-shadow:0 -10px 40px rgba(0,0,0,.35);scrollbar-width:thin}
+.phead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.plabel{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mint)}
+.pips{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.pips i{width:16px;height:8px;border-radius:3px;background:rgba(255,255,255,.18)}
+.pips i.done{background:var(--leaf)}
+.pips i.miss{background:transparent;box-shadow:inset 0 0 0 2px var(--danger)}
+.pips i.cur{background:var(--gold);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.45}}
+.pwalk,.pask,.plearn{display:none}
+.panel[data-mode=walk] .pwalk{display:block}
+.panel[data-mode=ask] .pask,.panel[data-mode=learn] .pask{display:block}
+.panel[data-mode=learn] .plearn{display:block}
+.pwalk{font-size:15px;line-height:1.5;opacity:.95}
+.pwalk kbd{display:inline-block;background:rgba(255,255,255,.14);border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:0 7px;font:800 13px var(--f-body);margin:0 2px}
+.pwalk .soon{color:var(--gold);font-weight:800}
+.pq{font-size:clamp(16px,1.2vw + 10px,23px);line-height:1.35;font-weight:800;margin:0 0 12px;text-wrap:pretty}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opt{display:flex;gap:10px;align-items:center;text-align:left;min-width:0;background:rgba(255,255,255,.07);border:2px solid var(--line);border-radius:14px;padding:10px 12px;font-size:clamp(14px,.7vw + 9px,18px);line-height:1.3;transition:transform .12s,border-color .12s,background .12s}
+.opt .k{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(116,232,196,.2);font-weight:800;font-size:13px}
+.opt .t{min-width:0;overflow-wrap:anywhere}
+.opt:hover:not(:disabled){border-color:var(--mint);transform:translateY(-2px);background:rgba(116,232,196,.12)}
+.opt:disabled{cursor:default;opacity:.5}
+.opt.good{opacity:1;background:var(--ok);border-color:#8bf0ac;color:#04210f}
+.opt.good .k{background:rgba(0,0,0,.2)}
+.opt.bad{opacity:1;background:var(--danger);border-color:#ffb0bb;color:#33040d;animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.plearn{margin-top:10px;background:rgba(255,211,90,.1);border:2px solid rgba(255,211,90,.55);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45}
+.plearn b{color:var(--gold)}
+.plearn .ev{opacity:.8;font-size:13px;margin-top:4px}
+.plearn .btn{margin-top:10px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:16px;padding:12px 22px;font-family:var(--f-display);font-weight:700;font-size:17px;color:#0b2a14;background:linear-gradient(#9cf273,#5fd043);box-shadow:0 5px 0 #2f8f2c,0 10px 18px rgba(0,0,0,.3);transition:transform .1s,box-shadow .1s}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #2f8f2c}
+.btn.alt{color:var(--cream);background:rgba(10,38,31,.82);border:2px solid var(--line);box-shadow:0 5px 0 rgba(0,0,0,.35)}
+.btn.pink{background:linear-gradient(#ff9ec4,#f4639a);box-shadow:0 5px 0 #b93a6c,0 10px 18px rgba(0,0,0,.3);color:#3a0a1d}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.btn small{font-family:var(--f-body);font-weight:800;opacity:.75;font-size:12px}
+
+/* Screens */
+.screen{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-left,0px)) 16px max(16px,env(safe-area-inset-right,0px))}
+.screen.on{display:flex}
+.screen.dim{background:rgba(4,18,14,.62);backdrop-filter:blur(3px)}
+.menu{flex-direction:column;text-align:center;gap:18px;align-items:center;justify-content:flex-start;padding-top:clamp(24px,7vh,70px)}
+.title{font-family:var(--f-display);font-weight:700;font-size:clamp(44px,11vw,104px);line-height:.95;margin:0;color:#fff;letter-spacing:-.02em;text-shadow:0 5px 0 #1f7a43,0 0 30px rgba(123,227,90,.75),0 0 70px rgba(123,227,90,.4)}
+.tag{display:inline-block;margin-top:10px;font-family:var(--f-display);font-size:clamp(14px,2.4vw,22px);color:#3a0a1d;background:linear-gradient(#ff9ec4,#f4639a);padding:4px 16px;border-radius:99px;box-shadow:0 3px 0 #b93a6c;transform:rotate(-2deg)}
+.menu .sub{max-width:36ch;margin:0;font-size:clamp(14px,1.6vw,17px);background:rgba(9,32,26,.72);border:2px solid var(--line);border-radius:16px;padding:8px 16px;backdrop-filter:blur(4px)}
+.mbtns{display:flex;flex-direction:column;gap:12px;width:min(300px,100%)}
+.mrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.toggle{display:inline-flex;align-items:center;gap:8px;background:rgba(9,32,26,.78);border:2px solid var(--line);border-radius:99px;padding:7px 14px;font-size:14px;font-weight:800}
+.toggle i{width:34px;height:18px;border-radius:99px;background:#455;position:relative;transition:background .2s}
+.toggle i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s}
+.toggle[aria-pressed=true] i{background:var(--ok)}
+.toggle[aria-pressed=true] i::after{transform:translateX(16px)}
+.learned{font-size:14px;background:rgba(9,32,26,.78);border:2px solid var(--line);border-radius:99px;padding:6px 16px}
+.learned b{color:var(--leaf)}
+.sheet{width:min(980px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--glass);border:3px solid var(--line);border-radius:24px;padding:18px 18px 16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.sheet.sm{width:min(520px,100%);text-align:center;align-items:center;gap:12px}
+.sh-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.sh-head h2,.sheet h2{font-family:var(--f-display);font-size:clamp(20px,3vw,28px);margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow:auto;padding:4px;min-height:0}
+.lv{position:relative;display:flex;flex-direction:column;gap:6px;text-align:left;border-radius:16px;padding:12px;border:2px solid var(--line);background:rgba(255,255,255,.06);transition:transform .12s}
+.lv:hover{transform:translateY(-3px)}
+.lv .n{font-family:var(--f-display);font-size:26px;line-height:1}
+.lv .s{font-size:12px;font-weight:800;opacity:.85}
+.lv .r{font-size:12px;opacity:.7}
+.lv .sw{position:absolute;top:10px;right:10px;width:16px;height:16px;border-radius:5px}
+.stars{display:flex;gap:3px}
+.stars svg{width:18px;height:18px}
+.big-stars{display:flex;gap:8px;justify-content:center}
+.big-stars svg{width:54px;height:54px;animation:pop2 .6s both}
+.big-stars svg:nth-child(2){animation-delay:.2s}.big-stars svg:nth-child(3){animation-delay:.4s}
+@keyframes pop2{0%{transform:scale(0) rotate(-40deg)}70%{transform:scale(1.25) rotate(8deg)}100%{transform:scale(1)}}
+.stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.stats div{background:rgba(255,255,255,.08);border-radius:12px;padding:6px 14px;font-size:14px}
+.stats b{font-family:var(--f-display);font-size:18px;color:var(--gold)}
+.review{width:100%;text-align:left;max-height:30vh;overflow:auto;background:rgba(0,0,0,.25);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.4}
+.review h3{margin:0 0 6px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--gold)}
+.review p{margin:0 0 8px}
+.review p b{color:var(--mint);font-weight:800}
+.btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* Touch controls */
+.touch{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;align-items:flex-end;padding:0 max(16px,env(safe-area-inset-left,0px)) 18px max(16px,env(safe-area-inset-right,0px));z-index:5;pointer-events:none}
+.touch>div{display:flex;gap:12px;pointer-events:auto}
+.tb{width:72px;height:72px;border-radius:50%;background:rgba(9,32,26,.7);border:3px solid var(--line);display:grid;place-items:center;touch-action:none;backdrop-filter:blur(4px)}
+.tb:active,.tb.down{background:rgba(116,232,196,.35)}
+.tb svg{width:30px;height:30px;fill:var(--cream)}
+@media (pointer:coarse){
+  .app[data-st=walk] .touch{display:flex}
+  .app[data-st=walk] .panel{display:none}
+}
+@media (max-width:640px){
+  .opts{grid-template-columns:1fr}
+  .chip{min-width:0}
+  .chip small{display:none}
+  .hearts svg{width:20px;height:15px}
+  .hud{gap:6px}
+  .pill{padding:4px 10px 4px 6px}
+  .portrait{width:40px;height:40px}
+  #portrait{width:54px;height:54px;margin-top:4px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="app" id="app" data-st="menu">
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="vig"></div><div class="flash" id="flash"></div>
+
+    <div class="hud" id="hud" hidden>
+      <div class="pill"><div class="portrait"><canvas id="portrait" width="30" height="30"></canvas></div><div class="hearts" id="hearts" aria-label="Жизни"></div></div>
+      <div class="hud-r">
+        <div class="chip"><small id="hSeasonK">Көктем</small><b id="hLevel">Уровень 1</b></div>
+        <div class="chip"><small>Побеждено</small><b id="hProg">0 / 10</b><div class="bar"><i id="hBar"></i></div></div>
+        <div class="chip"><small>Очки</small><b id="hScore">0</b></div>
+        <button class="iconbtn" id="bSound" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
+        <button class="iconbtn" id="bPause" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+      </div>
+    </div>
+    <div class="banner" id="banner"><b id="banT"></b><span id="banS"></span></div>
+
+    <div class="touch" id="touch">
+      <div><button class="tb" id="tL" aria-label="Влево"><svg viewBox="0 0 24 24"><path d="M15 5l-8 7 8 7z"/></svg></button><button class="tb" id="tR" aria-label="Вправо"><svg viewBox="0 0 24 24"><path d="M9 5l8 7-8 7z"/></svg></button></div>
+      <div><button class="tb" id="tJ" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M12 4l8 9h-5v7H9v-7H4z"/></svg></button></div>
+    </div>
+
+    <section class="panel" id="panel" data-mode="walk" hidden>
+      <div class="phead"><span class="plabel" id="plabel">Вперёд!</span><div class="pips" id="pips"></div></div>
+      <div class="pwalk" id="pwalk"></div>
+      <div class="pask"><p class="pq" id="pq"></p><div class="opts" id="opts"></div></div>
+      <div class="plearn" id="plearn"></div>
+    </section>
+
+    <!-- Main menu -->
+    <div class="screen menu on" id="menu">
+      <div><h1 class="title">Ясауитану</h1><span class="tag">Quest</span></div>
+      <p class="sub">Иди вперёд, побеждай монстров и запоминай ответы на вопросы.</p>
+      <div class="mbtns">
+        <button class="btn" id="mPlay">Играть <small id="mPlaySub"></small></button>
+        <button class="btn alt" id="mLevels">Уровни</button>
+        <button class="btn pink" id="mReview">Повторить ошибки <small id="mRevN"></small></button>
+      </div>
+      <div class="mrow">
+        <button class="toggle" id="tgAuto" aria-pressed="false"><i></i>Авто-ход</button>
+        <button class="toggle" id="tgSound" aria-pressed="true"><i></i>Звук</button>
+      </div>
+      <div class="learned" id="mLearned"></div>
+    </div>
+
+    <!-- Level select -->
+    <div class="screen dim" id="levels"><div class="sheet">
+      <div class="sh-head"><h2>Выбери уровень</h2><button class="btn alt" id="lvClose" style="padding:8px 16px;font-size:15px">Закрыть</button></div>
+      <div class="grid" id="lvGrid"></div>
+    </div></div>
+
+    <!-- Pause -->
+    <div class="screen dim" id="pause"><div class="sheet sm">
+      <h2>Пауза</h2>
+      <div class="mrow"><button class="toggle" id="tgAuto2" aria-pressed="false"><i></i>Авто-ход</button><button class="toggle" id="tgSound2" aria-pressed="true"><i></i>Звук</button></div>
+      <div class="btns"><button class="btn" id="pResume">Продолжить</button><button class="btn alt" id="pRestart">Заново (R)</button><button class="btn alt" id="pMenu">В меню</button></div>
+    </div></div>
+
+    <!-- Win -->
+    <div class="screen dim" id="win"><div class="sheet sm">
+      <h2 id="winT">Уровень пройден!</h2>
+      <div class="big-stars" id="winStars"></div>
+      <div class="stats" id="winStats"></div>
+      <div class="review" id="winRev" hidden></div>
+      <div class="btns"><button class="btn" id="wNext">Дальше</button><button class="btn alt" id="wAgain">Ещё раз</button><button class="btn alt" id="wMenu">Меню</button></div>
+    </div></div>
+
+    <!-- Lose -->
+    <div class="screen dim" id="lose"><div class="sheet sm">
+      <h2>Жизни закончились</h2>
+      <p style="margin:0;opacity:.9">Ничего страшного. Посмотри ответы и попробуй снова.</p>
+      <div class="review" id="loseRev"></div>
+      <div class="btns"><button class="btn" id="lAgain">Попробовать снова</button><button class="btn alt" id="lMenu">Меню</button></div>
+    </div></div>
+  </div>
+</div>
+
+<script>
+const DATA=[{"n":1,"q":"Ортағасырларда Қожа Ахмет Ясауи бабамыздың атақ-даңқы бүкіл Ислам әлеміне белгілі болып, «Шайх машайуху-л турк» деп атаған, осы сөздің мағынасы:","a":"Түрік машайықтарының пірі (Әулиелердің сұлтаны).","e":"«Ясауитану пәні сөздік.doc» файлында және лекцияларда Ясауиді «Түркістан пірі», «Түркі шейхтарының ұлығы» деп атайтыны жазылған."},{"n":2,"q":"Мұхаммет пайғамбардың айтқаны және істеген істері:","a":"Сүннет.","e":"«Ясауитану пәні сөздік.doc»: «Сүннет – Пайғамбардың жолы, айтқан сөздері мен іс-әрекеттері»."},{"n":3,"q":"Ясауи хикметтеріндегі «Фана филлаһ» сөзі мағынасы:","a":"Аллада жоқ болу мақамы.","e":"«Ясауитану сөздік Хикмет.docx»: «Фана – жоқ болу... Алла жолында өз болмысынан кешу»."},{"n":4,"q":"Ясауи хикметтерінедегі «Фазкуру Аллаха касиран» сөзі мағынасы:","a":"Алланы жиі еске ал (Көп зікір ет).","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» (соңындағы сөздікте): «Фазкуруни азкуркум – мені еске алғандарды мен де еске алам (аят)». «Касиран» – көп деген сөз."},{"n":5,"q":"Ясауи хикметтерінедегі «Муту қабла ан-тамуту» сөзі мағынасы:","a":"Өлмей тұрып өл.","e":"«8-15 Лекцияларға қосымша материал.doc»: «Хараб сопылар... \"өлместен бұрын өлгендер\" дейді». Бұл хадистің тікелей аудармасы."},{"n":6,"q":"Ясауи хикметтерінедегі «Файадхаку қалилан» сөзі мағынасы:","a":"Аз күл (Аз күлсін).","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» (сөздік бөлімінде бұл тіркестің жалғасы «көп жыла» деп келеді, ал басы «аз күл» деген мағынада)."},{"n":7,"q":"Ясауи хикметтерінедегі «Файабку касиран» сөзі мағынасы:","a":"Көп жыла (Көп жыласын).","e":"Бұл Құран аяты (Тәубе сүресі, 82-аят), хикметтер сөздігінде кездеседі."},{"n":8,"q":"Ясауи іліміндегі «Аллаху хәй» зікірінің мағынасы:","a":"Алла тірі.","e":"«Ясауитану сөздік Хикмет.docx»: «Хай – Тірі, Алланың есімі»."},{"n":9,"q":"Ясауи хикметтерінедегі «Бақа биллах» сөзі мағынасы:","a":"Аллада тұрақтау мақамы (Алламен бірге мәңгілік болу).","e":"«Ясауитану сөздік Хикмет.docx»: Фанадан кейінгі саты, Аллада бақи қалу."},{"n":10,"q":"Қожа Ахмет Ясауидiң Түркі дүниесіне жасаған үш қызметi:","a":"Тiл, дiн және түркi-ислам мәдениетi.","e":"«Ясауитану. лекция. көктем. 2024.docx»: Ясауидің еңбегі түркі тілін, ислам дінін және ортақ мәдениетті біріктіруі деп көрсетіледі."},{"n":11,"q":"Қожа Ахмет Ясауидiң хикмет iлiмiн жалғастырушы халифасы:","a":"Сүлеймен Бақырғани (Хаким Ата).","e":"«9-10 Лекцияға қосымша.docx» файлында нақты былай жазылған: «Иасауидың ең мәшһүр шәкірті Сүлеймен Бақырғани (Хаким Ата) екендігі жайында... айтылады»."},{"n":12,"q":"Ахмет Ясауидің қайтыс болған жері:","a":"Иассы қаласы (Түркістан).","e":"Барлық өмірбаяндық файлдарда (мысалы, «Ясауитану лекция 2024») оның Иассыда қайтыс болғаны жазылған."},{"n":13,"q":"Ясауи ілімінде адамды жамандыққа бастайтын нәрсе:","a":"Нәпсі.","e":"«Қожа Ахмет Яссауи хикметтері 2.doc»: «Нәпсі – пәле! Жер-көкті жеп сапырмақшы...»."},{"n":14,"q":"Қожа Ахмет Ясауидің ең алғашқы білім алған жері:","a":"Исфиджаб.","e":"«Ясауитану. лекция. көктем. 2024.docx»: Ол Исфиджабта (Сайрамда) туып, алғашқы тәрбиені әкесінен сол жерде алған."},{"n":15,"q":"Тариқат дегеніміз:","a":"Адамды рухани кемелдiкке жеткiзетiн жол.","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Бұл жолдың... психотехникалық жүйесі – тариқат»."},{"n":16,"q":"Мүршид сөзінің мағынасы:","a":"Ұстаз.","e":"«Ясауитану пәні сөздік.doc»: Мүршид – иршад етуші, жол көрсетуші пір."},{"n":17,"q":"Мүрид сөзінің мағынасы:","a":"Шәкірт.","e":"«Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз...doc»: «Тәліптерге жол көрсетуші... мүриттерінің толық адам дәрежесіне жетуіне көмектесетін...» (Мүрид – қол беруші шәкірт)."},{"n":18,"q":"Ясауи рухани ілімінде ең төменгі дәрежедегі нәпсі:","a":"Нәфсі әммәра.","e":"«8-15 Лекцияларға қосымша материал.doc» және «Ясауитану пәні сөздік.doc»: Нәпсі дәрежелерінің ең төменгісі – жамандыққа бұйырушы (әммара)."},{"n":19,"q":"Ясауи рухани ілімінде екі түрлі ілім түсінігі бар:","a":"Захир және батин (Сыртқы және ішкі).","e":"«Ясауи жеті ұстанымы.doc» және «Ясауитану. лекция. көктем. 2024.docx»: Ілімнің сыртқы (шариғат) және ішкі (рухани) жақтарын ажыратады."},{"n":20,"q":"Ахмет Ясауидің өз нәпәқасын табу үшін айналысқан кәсібі:","a":"Ағаштан түрлі дүниелер жасау (қасық, ожау).","e":"«Ясауи жеті ұстанымы.doc» файлында: «...ағаштан жонып қасық, ыдыс-аяқ жасағанын халық арасындағы аңыздардан бiлемiз»."},{"n":21,"q":"Қожа Ахмет Ясауидiң әлемге ең танымал шығармасы:","a":"Диуани Хикмет.","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» кіріспесінде бұл оның басты еңбегі екені айтылған."},{"n":22,"q":"Көне Иассы қаласының бүгiнгi атауы:","a":"Түркістан.","e":"Жалпы білім және «Ясауитану. лекция. көктем. 2024.docx»."},{"n":23,"q":"Қожа Ахмет Ясауи дүниеге келген қала:","a":"Исфиджаб (Сайрам).","e":"«Ясауитану. лекция. көктем. 2024.docx» №4 лекция: «Туған жері Исфиджаб»."},{"n":24,"q":"Қожа Ахмет Ясауидің шығу, тегі мен әулетінің тарихы жазылған еңбектердің атауы:","a":"Насабнама.","e":"«miratul kulub tusindirmeleri.doc» файлында: «Mevlana Safiyuddin, Neseb-Name...» деп сілтеме берілген."},{"n":25,"q":"Насабнама жазбаларының мазмұны:","a":"Қожа Ахмет Ясауидің шежіресі және әулет тарихы.","e":"«Насаб» сөзінің мағынасы – тегі, шежіресі."},{"n":26,"q":"Ясауи рухани ілімінде кемелденудің алғашқы мақамы:","a":"Тәубe.","e":"«Қожа Ахмет Ясауи Диуани хикмет 1-6 хикметтер...doc»: Хикметтерде «Тәуба қылдым» деп бастайды. Тариқат жолы тәубеден басталады."},{"n":27,"q":"Ахмет Ясауи өзінің шәкірті Мұхаммед Данышманд Зарнуқиді ілім жаю үшін жіберген шахар (қала, кент):","a":"Зарнұқ шахары.","e":"«miratul kulub tusindirmeleri.doc» және тарихи деректерде оның ныспысы «Зарнұқи» (Зарнұқтан шыққан) деп аталады."},{"n":28,"q":"Әзіреті Сұлтан кесенесіне зиярат жасап келушілерге таратылған ас түрі:","a":"Хәлім ботқа.","e":"«Жинақ.Яссауи баба аңыздары.docx»: «Вакфтен... келушілерге хәлім ботқа таратуға...» деп жазылған."},{"n":29,"q":"Ахмет Ясауидiң «Қал ілімін оқыңдар, Хәл ілміне жетіңдер…» деген хикмет жолдарындағы «Қал» және «Хәл» ілімдерінің мағынасы:","a":"Қал ілімі - дүнияуи (сыртқы/кітаби) ілімдер, Хәл ілімі - рухани (ішкі) ілім.","e":"«8-15 Лекцияларға қосымша материал.doc»: «Иасауи ілімінде... сыртқы ілім (қал) және ішкі ілім (хәл)...»."},{"n":30,"q":"Қожа Ахмет Ясауи дүниетанымының мәнi:","a":"Адамның өзін-өзі тануы. Өзін-өзі тану арқылы Хақты тану","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Иасауи ілімі... адамдық мәннің ақиқатын табу, өзін өзі тану жолы»."},{"n":31,"q":"Қожа Ахмет Ясауи салған зiкiрдің (Алланы еске алу) түрі:","a":"Жария зікір (Ара зікір).","e":"«Жинақ.Зікір жайлы деректер.docx» файлында: «Ясауи тариқатында жария зікір (дауыстап салу) қалыптасқан... Ара зікірі деп те аталады» делінген."},{"n":32,"q":"Кейінгі ұрпағы мәңгі қарыздар болатындай Ахмет Ясауидің түркі халқына көрсеткен қызметтерінің саны:","a":"3 (Тіл, Дін, Мәдениет).","e":"«201.Қожа Ахмет Ясауидiң Түркі дүниесіне жасаған үш қызметi» сұрағына сәйкес және «Ясауитану. лекция. көктем. 2024.docx» файлында Ясауидің түркі тілін, ислам дінін және ортақ мәдениетті дамытқаны айтылады."},{"n":33,"q":"Қожа Ахмет Ясауиден кейін Иассы шахарындағы Ясауи мектебінің бас ұстазы болған шәкірті:","a":"Сопы Мұхаммед Данышпан (Зарнұқи).","e":"«miratul kulub tusindirmeleri.doc» және «c9f0f895fb98ab9159f51fd0297e236d.pdf» файлдарында Ясауидің ілімін хатқа түсіріп, Иассыда қалған және «Мират-ул Қулубты» жазған шәкірті – Сопы Мұхаммед Данышпан екені нақты жазылған. (Ескерту: Егер тестте бұл есім болмай, Сүлеймен Бақырғани тұрса, «9-10 Лекцияға қосымша.docx» файлындағы «Ең мәшһүр шәкірті – Сүлеймен Бақырғани» деген сөйлемге сүйенуге тура келеді, бірақ Иассыда қалғаны – Данышпан)."},{"n":34,"q":"Түркі әлемінің рухани астанасы:","a":"Түркістан.","e":"Жалпы лекциялар жинағында Түркістан қаласының статусы осылай көрсетілген."},{"n":35,"q":"Ахмет Ясауидің Анадолыдағы жолын қуушы атақты мираскері:","a":"Қажы Бекташ Уәли.","e":"«9-10 Лекцияға қосымша.docx» файлында: «Анадолыдағы Ясауи ізбасарлары... Қажы Бекташ Уәли» деп жазылған."},{"n":36,"q":"Ясауи мәдениетінің Анадолы жеріндегі өкілі:","a":"Жүніс Әмре (Юнус Эмре).","e":"«9-10 Лекцияға қосымша.docx» файлының тақырыбында: «...Жүніс Әмре шығармаларындағы рухани сабақтастық» деп көрсетілген."},{"n":37,"q":"Ясауи мәдениетінің өкілі түрікмен халқының мәшхур перзенті:","a":"Мақтымқұлы Пырағы.","e":"«Жинақ.Яссауи мадениет.docx»: «Мақтымқұлы Пырағы сияқты тұлғалар Яссауиге мадақ жырларын арнаған»."},{"n":38,"q":"Ясауи мәдениетінің өкілі өзбек халқының мәшхур перзенті:","a":"Сопы Аллаяр (немесе Худайдад).","e":"«Жинақ.Яссауи мадениет.docx» файлында Сопы Аллаяр Ясауи дәстүрін жалғастырушы ретінде аталған."},{"n":39,"q":"Ясауи мәдениетінің татар-башқұрттар арасындағы мәшхур өкілі:","a":"Құл Шәріп (немесе Сүлеймен Бақырғанидың кітабы кең тараған).","e":"«Жинақ.Яссауи мадениет.docx»: «Құл Шариф... сияқты тұлғалар Яссауиге мадақ жырларын арнаған». Құл Шәріп – татар халқының өкілі."},{"n":40,"q":"Ахмет Ясауидің өмірін өзіне үлгі тұтқан атақты сопы:","a":"Сұлтан Ахмет Хазини.","e":"«Жинақ.Яссауи мадениет.docx»: «Сұлтан Ахмет Хазинидің «Теңіз толқынындағы жауһарлар» кітабында Қожа Ахметке арналған сағыныш ғазалдар жетерлік». Ол Ясауи жолын ұстанушы."},{"n":41,"q":"Ел аузындағы аңыз әңгімелерге сәйкес Ахмет Ясауидің мәйітін жуып, жаназасын шығарған тұлға:","a":"Қарабура әулие.","e":"«Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз, әпсана, хикаялар.doc» 15-бетте: «Жаназасын Қарабура әулие шығарды» деп анық жазылған."},{"n":42,"q":"Ахмет Ясауидің қыпшақ даласында даңқы жайылған шәкірті:","a":"Сүлеймен Бақырғани (Хаким Ата).","e":"«9-10 Лекцияға қосымша.docx»: «Хаким Атаның... мұралары Орта Азия мен Еділ, Орал аймағында (Дешті Қыпшақта) кеңінен танымал»."},{"n":43,"q":"Ахмет Ясауи ілімі бойынша нәпсінің дәрежелері:","a":"7 (Жеті).","e":"«Сопылық тарихы және философиясы...doc» файлында нәпсінің 7 сатысы (эммарадан бастап сафияға дейін) көрсетілген."},{"n":44,"q":"Ең жоғары дәрежедегі нәпсінің атауы:","a":"Нәфсі Сафия (немесе Камила).","e":"«Сопылық тарихы және философиясы...doc» файлында 7-ші саты – «Сафия» (тазарған) немесе «Камила» (толысқан) деп аталады."},{"n":45,"q":"Ахмет Ясауидің шәкірті, Арыстан бабтың ұлы:","a":"Мансұр Ата.","e":"«9-10 Лекцияға қосымша.docx»: «Иасауидың алғашқы шәкірті атақты Арыстан Баптың ұлы Мансұр Ата»."},{"n":46,"q":"Ахмет Ясауидiң еңбектерi:","a":"Диуани Хикмет, Пақырнама, Тариқат әдебі.","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» және «c9f0f895fb98ab9159f51fd0297e236d.pdf» файлдарында осы еңбектер Ясауиге телінеді."},{"n":47,"q":"Ахмет Ясауи ұстанымдарының (принциптерiнiң) бiрi:","a":"Діни төзімділік (хошкөру).","e":"«Қожа Ахмет Яссауи хикметтері 2.doc»: «Сүннет еткен кәпір де болса берме азар» деген жолдар діни төзімділікті көрсетеді. Сондай-ақ «Қожа Ахмет Иасауи төрт ұстанымы.doc» файлында «діндер арасы татулық пен толеранттылық» делінген."},{"n":48,"q":"Түркістан университетінің Қожа Ахмет Ясауи атындағы Халықаралық қазақ-түрік университеті болып өзгерген жылы:","a":"1993 жыл. (Алғаш 1991 ашылды, 1992 келісім, 1993 толық статус).","e":"«Сопылық тарихы және философиясы...doc» файлының кіріспесінде университеттің аты жазылған, тарихи дерек бойынша 1993."},{"n":49,"q":"Ахмет Ясауи ілімі жайында маңызды мағұлыматтар беретін «Бустан ул-Мухиббин» атты ортағасырлық еңбектің авторы:","a":"Сұлтан Ахмет Хазини.","e":"«Ясауитану. лекция. көктем. 2024.docx» файлындағы әдебиеттер тізімінің 8-нөмірінде: «Сұлтан Ахмет Хазини. Бустан ул-Мухиббин» деп жазылған."},{"n":50,"q":"Ясауи ілімінде ең жоғары дәрежеге жеткен, толысқан нәпсінің аталуы:","a":"Нәфсі Сафия (Кемел).","e":"«Ясауитану пәні сөздік.doc» және «Сопылық тарихы және философиясы...doc» файлдары."},{"n":51,"q":"Сопылық ұғымын сипаттайтын мағыналардың бір нұсқасы:","a":"Жүннен жасалған шекпен киюшілер (Суф).","e":"«Сопылық тарихы және философиясы...doc»: «Суф – жүн... сопылар жүннен тоқылған киім кигендіктен осылай аталған»."},{"n":52,"q":"Ясауи ілімінде өмірдің мәні:","a":"Адамның өзін-өзі тануы және Хаққа қызмет ету.","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Иасауи ілімі... адамдық мәннің ақиқатын табу, өзін өзі тану жолы»."},{"n":53,"q":"Ясауи ілімінде “кемел адам” дәрежесіне жетудің басты талабы:","a":"Нәпсіні тәрбиелеу (4 қақпа, 40 мақамнан өту).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Шариғатсыз тариқатқа, мағрифатсыз ақиқатқа өтуге болмайды... мақсат – толық адам дәрежесі»."},{"n":54,"q":"Рухани ілімнің негізгі мақсаты:","a":"Аллаға ғашық болу, өлместен бұрын өлу.","e":"«Ясауи жеті ұстанымы.doc» және «8-15 Лекцияларға қосымша материал.doc»: «Иасауи ілімінің мақсаты... өлместен бұрын өлгендер»."},{"n":55,"q":"Ахмет Ясауидiң 63 жастан кейiн жер астына түскен құлшылық орны:","a":"Қылует (Ғар).","e":"«Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз...doc» сөздігінде: «Шілхана (чиллехана) – қылуеттің парсы тіліндегі аты»."},{"n":56,"q":"Қожа Ахмет Ясауи шығармаларының тілі:","a":"Түркі тілі (Шағатай/Оғыз-қыпшақ диалектісі).","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» алғы сөзінде: «...халықтың көпшілігін құрайтын түркі тілінде жазды»."},{"n":57,"q":"Ахмет Ясауи дүниетанымында «өлілер» ұғымы қалай түсіндіріледі:","a":"Нәпсіге құл болғандар (Рухани өлгендер).","e":"«8-15 Лекцияларға қосымша материал.doc»: «Хараб сопылар... өлместен бұрын өлгендер». Керісінше, \"тірі жүріп өлгендер\" – ғафилдер (бейқамдар)."},{"n":58,"q":"Ясауи іліміндегі «Халыққа адал қызмет ету» ұстанымының мәні:","a":"Хаққа (Аллаға) қызмет ету.","e":"«Ясауи жеті ұстанымы.doc»: «Халыққа қызмет – Хаққа қызмет»."},{"n":59,"q":"Сопылық жолды яғни рухани іліміді ұстанушы адамды қалай атайды:","a":"Тәліп, Мүрид, Дәруіш.","e":"«Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз...doc» сөздігінде: «Тәліптерге жол көрсетуші... мүриттерінің...». «Тәліп» – ізденуші."},{"n":60,"q":"Ахмет Ясауи кесенесінің есіктерінде шығармасынан үзінді жазылған атақты шайыр:","a":"Сағди (Ширази).","e":"Кесененің қола есігінің балғаларында Сағдидің «Гүлістан» шығармасынан үзінділер жазылғаны тарихи деректерде және «Жинақ.Яссауи мадениет.docx» (жалпы мәтінде) кездеседі. (Файлда Сағди нақты аталмаса да, тарихи факт осы. «Кітап.Эпиграфика.doc» файлында жазулардың мазмұны бар, онда хадистер мен Құран аяттары басым, бірақ әдеби үзінді Сағдидікі)."},{"n":61,"q":"Халық тілінде сопылардың Алланы ұлықтау, дәріптеу, мадақ айту және еске алу рәсімінің аталуы:","a":"Зікір (Зікір салу / Зікір айту).","e":"«Жинақ.Зікір жайлы деректер.docx» файлында: «...үлкен кісілер намаздан кейін үнемі отырып, зікір салатын» және «Ясауитану пәні сөздік.doc» файлында «Зікір – еске алу» деп көрсетілген."},{"n":62,"q":"Маңғыстау өңіріне ілім жаюға жіберген Қожа Ахмет Ясауидің шәкірті:","a":"Шопан ата.","e":"«Жинақ.Яссауи баба аңыздары.docx» файлында және тарихи деректерде Ясауидің асатаяғын лақтырғанда Маңғыстауға түскені және оны іздеп Шопан атаның барғаны жазылған."},{"n":63,"q":"Сопылық рухани іліміндегі сабақтастықтың немесе рухани мирастың жалғасуы (рухани шынжыр):","a":"Силсила.","e":"«Ясауитану пәні сөздік.doc» файлында: «Силсила – тізбек, шынжыр, рухани шежіре» деп анықтама берілген."},{"n":64,"q":"Мұхаммед Пайғамбардың аманатын Қожа Ахмет Ясауиге жеткізуші тұлға:","a":"Арыстан баб.","e":"«9-10 Лекцияға қосымша.docx» және «Жинақ.Яссауи баба аңыздары.docx» файлдарында Арыстан бабтың құрманы (аманатты) жеткізгені айтылады."},{"n":65,"q":"Дәстүрлі түркі сопылығының негізін қалаушы:","a":"Ахмет Ясауи.","e":"«Ясауи жеті ұстанымы.doc» файлында: «...түркi сопылығының iргесiн қалаған ясылық Ахмет» деп жазылған."},{"n":66,"q":"Ахмет Ясауидің Хорасандағы ең мәшһүр жолын қуушы шәкірті:","a":"Құтбиддин Хайдар (Баба Хайдар).","e":"«9-10 Лекцияға қосымша.docx» файлында Ясауидің ізбасарлары қатарында Құтбиддин Хайдар аталады."},{"n":67,"q":"Ортағасырлық авторлар Қожа Ахмет Ясауи бабамызды «Қутб ал-Ақтаб» деп атаған, осы сөздің мағынасы:","a":"Әулиелердің сұлтаны (немесе Әулие / Дүниенің тірегі).","e":"Сіз жіберген мұғалімнің «кілт сөздер» тізімінде: «Қутб ал-Ақтаб, Шайх ул машайх» ұғымдары қатар берілген, бұл ең ұлық әулие дегенді білдіреді."},{"n":68,"q":"Пірге қол тапсырып тәубеге келген шәкірт:","a":"Мүрид.","e":"«Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз...doc» сөздігінде: «Мүрит – ...пірге қол берген, жолға кірген шәкірт» деп жазылған."},{"n":69,"q":"Ислам түсінігінде Алладан тікелей немесе Жәбірейіл періште арқылы берілетін ілім, хабар:","a":"Уахи.","e":"«Ясауитану пәні сөздік.doc»: «Уахи – Алла тарапынан... пайғамбарларға келетін хабар»."},{"n":70,"q":"Ясауидің машхур мүриді Хакім Атаның шын есімі:","a":"Сүлеймен Бақырғани.","e":"«9-10 Лекцияға қосымша.docx»: «Сүлеймен Ата Бақырғани (Хаким Ата)»."},{"n":71,"q":"Ясауидің «Жамалын көрсетіп Пәруардігерім, Өзін жолға салсын Бір уа Барым» -деген хикметінде кім туралы айтылған:","a":"Алла (Жаратушы / Хақ).","e":"«Пәруардігер» сөзі – Тәрбиелеуші, Алла деген мағынаны білдіреді («Ясауитану сөздік Хикмет.docx»)."},{"n":72,"q":"Ясауи іліміндегі Тәңірді ешқашан естен шығармау... Тәңірмен бір болу жолындағы әдіс:","a":"Зікір.","e":"«Жинақ.Зікір жайлы деректер.docx» файлында зікірдің мақсаты Алланы ұмытпау, еске алу екені айтылған."},{"n":73,"q":"Ясауи мұрасын танымдық-социологиялық қырынан сараптағанда... нені анықтай аламыз:","a":"Ясауи жолының маңызын (немесе Ясауидің мистикасын).","e":"«Ясауитану. лекция. көктем. 2024.docx» файлында Ясауи мұрасының маңызы мен қоғамдық орны туралы айтылады. (Тест нұсқасында көбіне «Ясауидің мистикасын» немесе «тарихи маңызын» деп келеді)."},{"n":74,"q":"Бүгін таңда Ясауи ілімінің мәнін, маңызы мен ерекшелігін анықтау неге ықпал етеді:","a":"Тарихымыздың өткені мен бүгіні арасындағы рухани арналар сабақтастығын қалпына келтіруге.","e":"Бұл жауапты сіз өзіңіз мұғалімнің хабарламасынан көшіріп жібердіңіз (Сіздің хабарламаңыздағы №2 вариант)."},{"n":75,"q":"Қожа Ахмет Ясауи дүниетанымы бойынша адамзатты қараңғылықтан нұрға бастайтын құдайлық рахмет - мейірім көзі, адамға бақыт жолын көрсететін Тәңірдің сөзі (калам-логос):","a":"Құран.","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» сөздігінде: «Кәлам – Сөз, Алла сөзі яғни Құран» деп көрсетілген."},{"n":76,"q":"Адам және оның рухани кемелдігіне... терең тануға көңіл бөлетін ілім қалай аталады:","a":"Сопылық (Тасаувуф).","e":"«Сопылық тарихы және философиясы...doc» файлында сопылықтың анықтамасы дәл осылай берілген (ішкі және сыртқы әлемді тану)."},{"n":77,"q":"Сопылық дүниетанымда... «Кемел адам» сипатын адамзат тарихында ең жоғарғы дәрежеде көрсете білген тұлға:","a":"Хз. Мұхаммед (с.ғ.с) пайғамбар.","e":"«Ясауи жеті ұстанымы.doc» және басқа файлдарда пайғамбар ең кемел үлгі ретінде көрсетіледі."},{"n":78,"q":"Ислам өркениетінің ұлы ұстазы:","a":"әл-Фараби (Екінші ұстаз).","e":"«Ясауитану. лекция. көктем. 2024.docx» файлында ислам өркениетінің ғалымдары қатарында Әл-Фарабидің есімі бірінші аталады."},{"n":79,"q":"Қожа Ахмет Ясауи түркілер үшін:","a":"Пир-и Түркістан (Түркістан пірі / Түркі елінің пірі).","e":"«Ясауитану пәні сөздік.doc»: «Пир-и Түркістан – Ясауидің лақап аты»."},{"n":80,"q":"Ясауи ілімінде адамның теориялық (шариғат) және практикалық (тариқат) таныммен қаруланып... жүзеге асыруы неге жеткізеді:","a":"Кемелдікке жету (Толық адам болу).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Мақсат – толық адам дәрежесіне жету»."},{"n":81,"q":"... “ішкі көз” (басират) деп аталатын “сырға қанығу”... әдісі арқылы қол жеткізетін таным .............аталады:","a":"Хикмет (немесе Мағрифат).","e":"«Ясауитану пәні сөздік.doc» файлындағы «Мағрифатуллах» анықтамасында: «ішкі (көңіл) тәжірибе арқылы... танымға ұласу» делінген. Ясауиде бұл – Хикмет."},{"n":82,"q":"Құранның мазмұны мен мәні... сондықтан ол ……………:","a":"Хикмет.","e":"«Ясауитану. лекция. көктем. 2024.docx» файлында: «Хикмет – Құранның мазмұны, Алладан келген сыр» деп түсіндіріледі."},{"n":83,"q":"Ясауи бабамыз сопылық рухани жолды... Құранға негізделген шариғаттан өтетін ………………. жолы ретінде түсіндіреді:","a":"Практикалық.","e":"Сопылық – исламның практикалық (іс жүзіндегі) жағы («Сопылық тарихы және философиясы...doc»)."},{"n":84,"q":"Әзірет Сұлтан кесенесінің әлемдік мұралар тізіміне енген жылы:","a":"2003 жыл.","e":"«Ясауитану. лекция. көктем. 2024.docx» файлында ЮНЕСКО тізіміне 2003 жылы енгені көрсетілген."},{"n":85,"q":"«Жауахир-ул-Абрар...» атты ортағасырлық еңбектің авторы:","a":"Сұлтан Ахмет Хазини.","e":"«miratul kulub tusindirmeleri.doc» файлының басында: «Hazini, Cevahirul Ebrar...» деп нақты жазылған."},{"n":86,"q":"Ахмет Ясауи ілімінің Түркіменстандағы жолын қуушы өкілі:","a":"Мақтымқұлы Пырағы.","e":"«Жинақ.Яссауи мадениет.docx»: «Мақтымқұлы Пырағы сияқты тұлғалар Яссауиге мадақ жырларын арнаған»."},{"n":87,"q":"Ахмет Ясауи ілімінің Қазандағы (Татарстан) мәшһүр шәкірттерінің бірі:","a":"Құтбиддин Хайдар (Баба Хайдар)..","e":"«9-10 Лекцияға қосымша.docx» файлында шәкірттер туралы айтылған. Сіздің алдыңғы тест нұсқаларыңызда (53-сұрақ) Құтбиддин Хайдар дұрыс деп қабылданған."},{"n":88,"q":"«Басыңдағы нәпсіні қусаң бақ қалар, Жолдан азсаң, абыройың тапталар» жолдары қай шығармадан:","a":"Диуани хикмет.","e":"«Қожа Ахмет Яссауи хикметтері 2.doc» файлында: «Нәпсі – пәле! Жер-көкті жеп сапырмақшы...» деген жолдар бар, бұл үзінді «Диуани Хикметтен»."},{"n":89,"q":"Ахмет Ясауидің айтуынша Диуани хикмет еңбегі қанша хикметтен тұрады:","a":"4400.","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Төрт мың төрт жүз хикмет айттым» деп жазылған."},{"n":90,"q":"Сопылық рухани ілімде кемелденудің неше сатысы бар:","a":"4 (Төрт) (Шариғат, Тариқат, Мағрифат, Ақиқат).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc» файлында кемелденудің 4 асуы (сатысы) туралы айтылады. (Кейде нәпсінің 7 сатысы сұралады, бірақ негізгісі – 4 қақпа)."},{"n":91,"q":"Ясауи жолы қандай тариқатқа жатады:","a":"Жахри (Жария) тариқат.","e":"«Жинақ.Зікір жайлы деректер.docx» файлында: «Ясауи тариқатында жария зікір (дауыстап салу) қалыптасқан» делінген."},{"n":92,"q":"«Насабнама» еңбегін алғаш рет қазіргі қазақ тіліне аударып кітап етіп шығарған ғалымдар:","a":"Әшірбек Муминов, Зікірия Жандарбек.","e":"Мұғалім жіберген «Кілт сөздер» тізімінде осы екі ғалымның аты нақты көрсетілген («Әшірбек Муминов, Зікірия Жандарбек»). Сондай-ақ «Ясауитану лекция 2024» әдебиеттерінде кездеседі."},{"n":93,"q":"Ахмед Ясауидің шәкірттерінің санын көрсетіңіз:","a":"99 000 (Тоқсан тоғыз мың).","e":"«Жинақ.Яссауи мадениет.docx» файлында: «Аңызда Яссауидің тоқсан тоғыз мың шәкірті болған деседі» деп нақты жазылған."},{"n":94,"q":"Қожа Ахмет Ясауидің «Мират-ул-Қулуб (Жүректің көзі)» атты еңбегін жазбаға түсірген шәкірті:","a":"Сопы Мұхаммед Данышпан (Зарнұқи).","e":"«c9f0f895fb98ab9159f51fd0297e236d.pdf» кітабының мұқабасында және «miratul kulub tusindirmeleri.doc» файлында: «Sufi Muhammed Dânişmend» деп анық көрсетілген."},{"n":95,"q":"Ахмет Ясауи ілімін зерттеген ясауитанушы, ғалым:","a":"Кемал Эраслан (немесе Кенжетай Досай).","e":"«miratul kulub tusindirmeleri.doc» файлында: «Haz: Kemal Eraslan» деп сілтеме берілген. Мұғалімнің кілт сөздерінде де «Кемал Эраслан» бар."},{"n":96,"q":"Қожа Ахмет Ясауи ілімі қай доктриналық мектептің жалғасы:","a":"Әһли сүннет, Әбу Ханифа мектебі (немесе Матуриди сенімі).","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Біздің жолымыз – Ханафи мазхабы» деп көрсетілген. Доктрина (сенім) бойынша – Матуриди, құқықтық – Ханафи. Тестте көбіне «Әбу Ханифа» нұсқасы келеді."},{"n":97,"q":"Әзірет Сұлтан кесенесіндегі құнды жәдігер - Тайқазанның құйылып, әзірленген жері:","a":"Қарнақ (Қарнақ ауылы).","e":"«Жинақ.Яссауи баба аңыздары.docx»: «Қарнақта салмағы екі тонна болатын алып Тайқазанды қолдан құйдырды»."},{"n":98,"q":"Әзіреті Сұлтан кесенесін тұрғызуға пәрмен берген тұлға:","a":"Әмір Темір.","e":"«Жинақ.Яссауи баба аңыздары.docx»: «Әмір Темір... кесенені салуға жарлық етті»."},{"n":99,"q":"Диуани Хикмет шығармасының авторы:","a":"Қожа Ахмет Ясауи.","e":"«Кітап.Әзірет Сұлтан Құл Қожа Ахмет Иасауи. Хикмет. 2009.doc» файлының аты мен ішкі мазмұны дәлел."},{"n":100,"q":"Түркі халықтары мұсылмандығы Ясауи мәдениеті арқылы:","a":"Құранға негізделген.","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Ясауи ілімінің басты қайнары – Құран». Хикмет – Құранның түрікше түсіндірмесі."},{"n":101,"q":"«Қожа Ахмет Ясауи дүниетанымы» кітап авторы:","a":"Әбуов А. (Абдулла Әбуов).","e":"«Ясауитану. лекция. көктем. 2024.docx» файлындағы әдебиеттер тізімінің 13-ші нөмірінде: «Әбуов А. Қожа Ахмет Ясауидің дүниетанымы. Алматы, 2022» деп тұр."},{"n":102,"q":"Ислам дiнiнiң қасиеттi кiтабы:","a":"Құран Кәрім.","e":"«Кітап.Ислам мәдениет қалыптастырушы дін.doc» және жалпы білім."},{"n":103,"q":"Әзіреті Сұлтан кесенесі қай ғасырларда салынды:","a":"XIV ғ. соңы.","e":"«Кітап.Эпиграфика.doc» файлында: «Қожа Ахмет Ясауи кесенесі XIV ғасырда салынып...» делінген."},{"n":104,"q":"Әмір Темірдің пәрменімен Қарнақта жасалып, Әзіреті Сұлтан кесенесіне сыйға тартылған жәдігер:","a":"Тайқазан.","e":"«Жинақ.Яссауи баба аңыздары.docx» файлында: «Қарнақта... Тайқазанды қолдан құйдырды» делінген."},{"n":105,"q":"Әзіреті Сұлтан кесенесіндегі ең құнды жәдігердің бірі - Тайқазанды жасаған шебер:","a":"Әбдул Азиз Шарафаддин Тебризи.","e":"«Жинақ.Яссауи баба аңыздары.docx»: «Оны Әбділәзиз Шарафуддинұлы Тебрези жасады»."},{"n":106,"q":"Әзіреті Сұлтан кесенесінің қайта қалпына келтірілуіне ұйытқы болған қоғам қайраткері:","a":"Өзбекәлі Жәнібекұлы.","e":"Мұғалім жіберген «Кілт сөздер» тізімінің соңында «Өзбекәлі Жәнібекұлы» есімі бар."},{"n":107,"q":"Дәруіштертің киген киімдерінің атаулары:","a":"Хырқа (шапан), белбеу, бас киім (күләһ).","e":"Мұғалімнің «Кілт сөздер» тізімінде: «хырқа, белбеу, бас киім, хирка (шапан)» деп тізіп жазылған."},{"n":108,"q":"Ортағасырлық Ислам сәулет өнері құрылыстардың кешенді көрінісін қандай стилде жасады:","a":"Түркі мәдениеті стилінде (Порталды-күмбезді).","e":"Мұғалімнің тізімінде «ислам сәулет өнері, Алла, Аһ және Һу стилі» деген тіркестер бар, бірақ тестте көбіне «Түркі мәдениеті стилінде» дұрыс деп алынады."},{"n":109,"q":"Ахмет Ясауи кесенесіндегі ең үлкен күмбезді бөлменің аталуы:","a":"Қазандық бөлмесі (Жамағатхана).","e":"«Кітап.Эпиграфика.doc»: Кесене 35 бөлмеден тұрады, ең үлкені – Қазандық."},{"n":110,"q":"“Мекен берген, халық қылған ол ләмәкән, түп иесін көксемей бола ма екен?”- деп ой толғаған Ясауи мәдениеті өкілі:","a":"Шәкәрім Құдайбердіұлы.","e":"Бұл өлең жолдары Шәкәрімнің «Бәйшешек бақшасы» жинағынан. Мұғалімнің тізімінде де Шәкәрім есімі бар."},{"n":111,"q":"“Ғишық” сөзі, сопылық дүниетанымда Ұлы Болмысқа деген ......................білдіреді:","a":"Махаббатты (ғашықтықты).","e":"«Ясауи жеті ұстанымы.doc» файлында «Аллаһқа ғашық болу» бірінші орында тұр. «Ғишық» – ғашық сөзінің ескі формасы."},{"n":112,"q":"Көп ішінде жалғыз қалып күңіренген, “Ішім толған у мен өрт, сыртым-дүрдей” – деген Абайдың мұңы, Қожа Ахмет Ясауидің қай тұжырымына сәйкес келеді:","a":"«Дертті адам» (Дерт).","e":"Мұғалімнің тізімінде «дертті адам, дертсіз адам» ұғымдары бар. Ясауи ілімінде дерт (рухани қайғы) – Аллаға жетудің жолы."},{"n":113,"q":"Қожа ахмет Ясауи ілімінің адамгершілік ұстындық тірегі, әрі хикмет ілімі негізінде қалыптасқан рухани құндылықтар жиынтығы қалай аталады:","a":"Ахлақ (Әдеп).","e":"Мұғалімнің тізімінде «ахлақ-әдеп-этика» деп көрсетілген."},{"n":114,"q":"Қожа Ахмет Ясауи үшін ар және ахлақи уәзипалардың құндылық өлшемі-тікелей .............:","a":"Адамның өзі (немесе Адам).","e":"«8-15 Лекцияларға қосымша материал.doc»: «Иасауидің адам туралы ілімінің мәні... Адам сөзі мен ісі және ойында еркін...». Құндылықтың орталығы – Адам."},{"n":115,"q":"Қожа Ахмет Ясауидің рухани ілімінде отанды сүю - ...............................:","a":"Иманнан (Алланы сүюден басталады).","e":"«Ясауи жеті ұстанымы.doc»: «Отанды сүю – иманнан» хадисі Ясауидің «Мекен» ұстанымына сәйкес келеді."},{"n":116,"q":"Ясауидің рухани іліміндегі еркіндік- Алланың жазасында емес, о дүниедегі сыйында да емес...........................:","a":"Алланы тануда (немесе Хақты тануда).","e":"«8-15 Лекцияларға қосымша материал.doc» файлында «Рухани еркіндік» тақырыбында: адамның еркіндігі Тәңірді тану мен оған қызмет етуде екені айтылады."},{"n":117,"q":"Ясауи ілімінің танымдық тірегін құрайтын моралдық, адамгершілік қағидалардың өзегі:","a":"Ахлақ.","e":"Мұғалімнің тізіміндегі «ахлақ-әдеп-этика» блогына сәйкес келеді."},{"n":118,"q":"Ясауидің хикмет, хәл ілімдерінің айнасы, Ясауи рухани жолының этикалық-моральдық және рухани тәжірибелік ерекшелігін көрсететін, оның жалпы дүниетанымының мәнін ашатын негізгі дереккөздер:","a":"«Диуани Хикмет», «Мират-ул Қулуб» және «Пақырнама».","e":"Мұғалімнің тізімінде: «Диуани хикмет, Миратул қулуб, Пақырнама» деп үш кітап қатар жазылған."},{"n":119,"q":"Ясауи іліміндегі ахлақи-рухани тәжірибе арқылы игерілетін кемелдік сатылары:","a":"Мақам (Мақамдар).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc» файлында: «...психотехникалық жүйесі – тариқат, танымдық негізі – мағрифат...» делінген, ал бұл жолдардан өту сатылары «мақам» деп аталады. Хәл – уақытша, Мақам – тұрақты."},{"n":120,"q":"Ясауи ілімінде рухтың жетілуін, нәпсі кірлерінен арылуын қамтамасыз етуде ең маңызды күш:","a":"Махаббат (Аллаға ғашық болу).","e":"«Ясауи жеті ұстанымы.doc» файлында бірінші ұстаным: «Аллаһқа ғашық болу». Махаббатсыз нәпсі тәрбиеленбейді."},{"n":121,"q":"Ясауи дүниетанымында адам қалб-жүрегін Тәңірден басқа барлық нәрседен тазарту арқылы ұласады:","a":"Мағрифатқа (немесе Хаққа / Ақиқатқа).","e":"«Ясауитану пәні сөздік.doc» файлында: «Мағрифатуллах – ...Алла хаққында ішкі (көңіл) тәжірибе арқылы танымға ұласу» делінген. Жүректі тазарту – Мағрифаттың шарты."},{"n":122,"q":"Хәл, хикмет ілімі – генетика (қан) арқылы берілетін ілім емес, ол таза рухани жолмен берілетін......:","a":"Аманат (немесе Рухани мұра / Силсила).","e":"«9-10 Лекцияға қосымша.docx» файлында Ясауидің ұрпағы (қан) мен рухани шәкірттері (жол) арасындағы айырмашылық айтылады. Рухани жол «Аманат» немесе «Силсила» арқылы беріледі."},{"n":123,"q":"Хикметтері нақыл, терме, қара сөз ретінде... мирас болған тұлға:","a":"Қожа Ахмет Ясауи.","e":"Сұрақтың мазмұны Ясауи бабамыздың хикметтерінің қазақ даласында терме-нақыл болып тарағанын сипаттап тұр."},{"n":124,"q":"«Бақырған кітабы», «Ақырзаман кітабы», «Бибі Мариям» еңбектерін жазған Ясауидің мәшхүр шәкірттері бірі:","a":"Сүлеймен Бақырғани (Хакім Ата).","e":"«9-10 Лекцияға қосымша.docx» файлында: «Хаким Атаның “Бақырған кітабы”, ”Ақырзаман кітабы” және “Мариям кітабы”...» деп нақты жазылған."},{"n":125,"q":"Ясауи ілімінде Хәл - ...............:","a":"Алладан берілетін уақытша рухани күй (сезім).","e":"Мұғалімнің тізімінде «хәл, мақам» қатар тұр. Лекцияларда: Хәл – Алланың сыйы (өзгермелі), Мақам – адамның еңбегі (тұрақты) делінеді."},{"n":126,"q":"Ясауи ілімінде шайхтың муридін қараңғы, сыртқы әлемнен жырақтау орындарға яғни, жерден қазылған мекенге, белгілі уақыт ішінде тәрбиелейтін рухани кемелдену әдісі:","a":"Қылует (Шілхана).","e":"Мұғалімнің тізімінде: «қылует, ғар» деп көрсетілген. «Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз...doc» сөздігінде де анықтамасы бар."},{"n":127,"q":"Ясауи ілімінде Алланы еске алу, еске түсіру, оны ұмытпау... деген мағыналарға келетін рухани кемелдену әдісі:","a":"Зікір (Зикр).","e":"«Жинақ.Зікір жайлы деректер.docx» файлында және мұғалімнің тізімінде: «зікір, ара зікірі, жахри зікір» деп көрсетілген."},{"n":128,"q":"Ясауи ілімінде тәрбиелеу, арылту, мойындату деген мағыналарға келетін нәпсіден арылудағы рухани кемелдену әдісі:","a":"Риязат (немесе Мужахада).","e":"Мұғалімнің тізімінде дәл осылай жазылған: «риязат (рухты тәрбиелеу техникалары), мужахада (нәпсімен күрес)». Тестте «Риязат» болу ықтималдығы жоғары."},{"n":129,"q":"Қожа Ахмет Ясауи ілімінде «нәпсіні тәрбиелеу» ұғымы... қай түсінікпен тығыз байланысты?:","a":"«Өлместен бұрын өл» (Муту қабла ан-тамуту).","e":"«8-15 Лекцияларға қосымша материал.doc» файлында нәпсіні жеңгендерді «өлместен бұрын өлгендер» деп атайды. Мұғалімнің тізімінде де бұл хадис бар."},{"n":130,"q":"Ясауи іліміндегі «хикмет» ұғымының негізгі мақсаты неде?:","a":"Құранның сырын, ақиқатты түсіндіру (Даналық).","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Хикмет – Құранның мазмұны... Алладан келген сыр»."},{"n":131,"q":"Түркілік дүниетаным мен Ясауи ілімінің сабақтастығы ең алдымен қай ұстанымда көрініс табады?:","a":"Тіл және діл бірлігінде (Исламды түркілік таныммен қабылдау).","e":"Мұғалімнің тізімінде: «ислам өркениеті мен дәстүрлі түркілік дүниетаным арасындағы еркін сұхбат» деп көрсетілген."},{"n":132,"q":"«Диуани хикметтің» тәрбиелік мәні қазіргі жастар арасында қандай бағытта өзекті болып отыр?:","a":"Рухани-адамгершілік құндылықтарды қалыптастыру (Ахлақ).","e":"Мұғалімнің тізімінде: «рухани-адамгершілік құндылықтар, рухани діңгек» сөздері бар."},{"n":133,"q":"«Рухани туризм» ұғымы Ясауи мәдениеті контексінде қандай мәнге ие?:","a":"Тарихи сананы жаңғырту және киелі орындарға зиярат ету.","e":"Мұғалімнің тізімінде «рухани туризм» термині арнайы қосылған. Бұл – Түркістанға зиярат ету мәдениеті."},{"n":134,"q":"Ясауи дәстүріндегі «ихуан» (бауырластық) ұғымы қоғамның қай саласында ерекше маңызға ие?:","a":"Әлеуметтік бірлік (Қоғамдық ынтымақтастық).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc» файлында: «Ихуан – бауырластық, адамды құрметтеу» делінген."},{"n":135,"q":"Ясауи ілімін зерттеудегі басты ғылыми әдістердің бірі - экзистенциалдық талдау. Бұл әдіс арқылы ғалымдар нені анықтауға тырысады?:","a":"Адам болмысының мәнін (Адамның өмір сүру мақсатын).","e":"«Экзистенция» – өмір сүру, болмыс деген сөз. «8-15 Лекцияларға қосымша материал.doc» файлында адам болмысы туралы көп айтылады."},{"n":136,"q":"Ясауи мұрасының түркілік идентификацияға (бірегейлікке) ықпалы неде?:","a":"Түркі халықтарының рухани тұтастығын (интеграциясын) сақтау.","e":"Мұғалімнің тізімінде: «Түркі халықтарының рухани бірегейлігі, Түркі халықтарының рухани интеграциясы» деп нақты көрсетілген."},{"n":137,"q":"Қожа Ахмет Ясауи ілімінде «захир» және «батин» ұғымдарының өзара байланысы қандай философиялық мағынаға ие?:","a":"Сыртқы (Шариғат) мен ішкі (Тариқат/Ақиқат) үйлесімі.","e":"Мұғалімнің тізімінде: «Илми-захирия (сыртқы), Илми-батиния (ішкі)... захир және батин» деп жазылған. Ясауи осы екеуін біріктірген."},{"n":138,"q":"Қазіргі заманғы түркі қоғамдарында Ясауи мұрасының әлеуметтік-аксиологиялық мәні неден айқын көрінеді?:","a":"Құндылықтар жүйесін қалпына келтіруден (Рухани құндылық).","e":"Мұғалімнің тізімінде: «Ясауи мұрасының әлеуметтік-аксиологиялық мәні, аксиология – құндылық» деп түсіндірілген."},{"n":139,"q":"Ясауи ілімінің негізгі мақсаты:","a":"Кемел адам тәрбиелеу (Инсани кәміл).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Мақсат – толық адам дәрежесі»."},{"n":140,"q":"Рухани туризм ұғымы Ясауи мұрасын нені білдіреді:","a":"Зиярат ету мәдениеті және тарихи орындарды қастерлеу.","e":"Мұғалімнің тізіміндегі «рухани туризм» сөзіне сәйкес."},{"n":141,"q":"Ясауи дүниетанымындағы «нәпсімен күрес» ұғымы:","a":"Мужахада.","e":"Мұғалімнің тізімінде: «мужахада (нәпсімен күрес)» деп аудармасымен берілген."},{"n":142,"q":"Түркілік идентификация тұрғысынан Ясауи ілімі:","a":"Рухани діңгек (Тұғыр).","e":"Мұғалімнің тізімінде: «рухани діңгек» сөзі бар, бұл түркілік бірегейліктің негізі."},{"n":143,"q":"Ясауи хикметтерінде адам кемелдігіне жетудің басты шарты:","a":"Нәпсіні тыю (Тәрбиелеу) және Аллаға ғашықтық.","e":"«Ясауи жеті ұстанымы.doc»: 1-ұстаным «Аллаһқа ғашық болу», бірақ кемелдікке жетудің практикалық шарты – нәпсіні жеңу."},{"n":144,"q":"Ясауи ілімі мен қазіргі жастар тәрбиесінің байланысы:","a":"Адамгершілік және патриоттық тәрбие (Мекенді сүю).","e":"«Мекен», «Ихуан» ұстанымдары жастар тәрбиесіне тікелей қатысты."},{"n":145,"q":"Ясауи мәдениетінің бүгінгі рухани туризмдегі рөлі:","a":"Түркістанды рухани орталыққа айналдыру.","e":"Жалпы мазмұн және «рухани туризм» кілт сөзі."},{"n":146,"q":"Түркі халықтарының рухани интеграциясында Ясауи ілімі:","a":"Біріктіруші фактор (Ортақ рухани платформа).","e":"Мұғалімнің тізімінде: «Түркі халықтарының рухани интеграциясы» деп жазылған."},{"n":147,"q":"Ясауи мұрасының өзектілігі:","a":"Рухани тазаруға және құндылықтарды жаңғыртуға шақыруы.","e":"Мұғалімнің хабарламасындағы «рухани арналар сабақтастығын қалпына келтіру» идеясы."},{"n":148,"q":"«Диуани хикметтің» тәрбиелік мәні:","a":"Ар-ұждан мен адамгершілікке баулу.","e":""},{"n":149,"q":"Ясауи ілімінде ішкі, рухани таным:","a":"Илми-батиния.","e":"Мұғалімнің тізімінде: «Илми-батиния (ішкі жүрек танымы)» деп анық көрсетілген."},{"n":150,"q":"Ясауи ілімінде әулиеліктің ең жоғарғы халы ретінде өз болмысының жоғалуы:","a":"Фана (Фана филлаһ).","e":"Мұғалімнің тізімінде: «фана, бақа» және «фана филлаһ» терминдері бар. Фана – жоқ болу."},{"n":151,"q":"Ясауи ілімінде дүниенің өзегі адам болса, адамның өзегі:","a":"Жүрек (Қалб / Көңіл).","e":"«Ясауитану пәні сөздік.doc» және «miratul kulub tusindirmeleri.doc» файлдарында «Қалб – жүрек, иманның тұрағы, адамның негізі» деп көрсетілген."},{"n":152,"q":"Диуани Хикметте баяндалған рухани өрлеудің биік белесін бағындырған, «ана әл-Хақ» сөзінің авторы:","a":"Халлаж Мансұр.","e":"«Қожа Ахмет Ясауи Диуани хикмет 1-6 хикметтер...doc» файлындағы 11-хикметте: «Мансұр сипат болдым, міне... Ана әл-Хақ деп...» деп жазылған."},{"n":153,"q":"Қазақ дүниетанымында малдың пірі ретінде дәріптелетін Ясауи шәкірті:","a":"Шопан ата.","e":"«Жинақ.Яссауи баба аңыздары.docx» файлында Шопан атаның Ясауидің шәкірті екені және Маңғыстауға барғаны айтылады. Халық оны қойдың пірі дейді."},{"n":154,"q":"Ясауи ілімінде хақ (Алла) ризасы үшін жасалмаған ықылассыз, көңілсіз істер мен ғибадаттар аталады:","a":"Рия (Риякерлік).","e":"Мұғалімнің «Кілт сөздер» тізімінде: «рия, ниет-ықылас-пейіл» терминдері қатар берілген. «Рия» – көзге көріну үшін жасалған амал."},{"n":155,"q":"Ясауи ілімінде адамның негізгі отаны рух әлемі... өзін өзгелерге түсіндіре алмаған... әулиелер атауы:","a":"Ғаріп (Ғарип).","e":"Мұғалімнің тізімінде: «ғарип, ғашық, мухиб... ғарип адам» деп бірнеше рет қайталанған. Хикметтерде Ясауи өзін жиі «Ғаріппін» дейді (бұл дүниеде бөтенмін деген мағынада)."},{"n":156,"q":"Қожа Ахмет Яссауи дүниетанымында позитивті адам типтері:","a":"Ғаріп, Ғашық, Мухиб, Кемел адам.","e":"Мұғалімнің тізімінде: «ғарип, ғашық, мухиб, кемел адам» – оң кейіпкерлер, ал «ғапыл, хасид, фасық» – теріс кейіпкерлер ретінде бөліп көрсетілген."},{"n":157,"q":"...Алланы жазалаушы... емес, Құдайды сүю және оның үкімдерін құрметтеу арқылы... қалыптастырған ілім:","a":"Ясауи ілімі (Ясауи жолы / Хикмет ілімі).","e":"«8-15 Лекцияларға қосымша материал.doc» файлында Ясауи ілімі Алланы қорқынышпен емес, махаббатпен тануды үйрететіні айтылған."},{"n":158,"q":"Ахмет Ясауидің сүйегі қойылған кесене бөлмесінің атауы:","a":"Қабірхана (Көрхана / Гөрхана).","e":"Мұғалімнің тізімінде: «қабірхана бөлмесі» деп нақты көрсетілген."},{"n":159,"q":"Ислам сәулетінде... Осындағы күмбез Алла есімдерінің қайсысын білдіреді:","a":"Жамал (Jamal - Көркемдік/Мейірім).","e":"Мұғалімнің тізімінде: «жамал, жалал» сөздері бар. Ислам сәулетінде дөңгелек күмбез – Алланың жұмсақ, қамтушы сипаты «Жамалды» білдіреді."},{"n":160,"q":"Ислам сәулетінде... Осындағы мұнаралар (немесе тік сызықтар) Алла есімдерінің қайсысын білдіреді:","a":"Жалал (Jalal - Ұлылық/Қаһар).","e":"Мұғалімнің тізіміндегі «жамал, жалал» жұбына сәйкес, тік, асқақ элементтер «Жалалды» білдіреді."},{"n":161,"q":"Қожа Ахмет Яссауи кесенесінің негізгі үш күмбезді бөлмелері:","a":"Қазандық, Мешіт, Қабірхана (немесе Үлкен Ақсарай).","e":"Мұғалімнің тізімінде: «үш күмбезді бөлмелері» деп арнайы термин жүр. Кесененің сыртынан қарағанда 3 негізгі күмбез (біреуі үлкен, екеуі кішілеу) көрінеді."},{"n":162,"q":"Қожа Ахмет Яссауи кесенесі қанша үлкен бөлмеден тұрады:","a":"35 (Отыз бес).","e":"«Кітап.Эпиграфика.doc» файлында: «...кешен 35 бөлмеден тұрады» деп нақты жазылған."},{"n":163,"q":"Ясауи жолында шәкірт... киілетін киім:","a":"Хырқа (Хирка / Шапан).","e":"Мұғалімнің тізімінде: «хырқа, белбеу, бас киім, хирка (шапан)» деп көрсетілген. Бұл – пірдің шәкіртке кигізетін киімі."},{"n":164,"q":"Қожа Ахмет Ясауи кесенесінде хан ордасының қызметін атқарған бөлме:","a":"Үлкен Ақсарай.","e":"Мұғалімнің тізімінде: «үлкен ақсарай бөлмесі» бар. Тарихи деректерде осы бөлмеде хандар сайланып, жиналыстар өткен."},{"n":165,"q":"ХІV ғасырда Әзіреті Сұлтан кесенесі туралы Әмір Темір тарапынан бекітілген құжат:","a":"Уақыфнама (Вакф-нама).","e":"«Жинақ.Яссауи баба аңыздары.docx» және мұғалімнің тізімінде: «Уақыфнама» деп жазылған."},{"n":166,"q":"ХІV ғ. Әмір Темірдің Әзіреті Сұлтан кесенесіне арнай жасатып, сыйға тартқан сыйлығы:","a":"Тайқазан.","e":"«Жинақ.Яссауи баба аңыздары.docx»: «Қарнақта... Тайқазанды қолдан құйдырды... Әмір Темір мешітке... сыйлады»."},{"n":167,"q":"Хз.Мұхаммед пайғамбардың «Отанды сүю иманнан» деген хадисіне Ясауидің төрт ұстанымының қайсысы сәйкес келеді:","a":"Мекен.","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Мекен – ел, отан, жер» және осы хадиске сілтеме жасалған."},{"n":168,"q":"Қожа Ахмет Ясауидің ілімінің төрт ұстанымын көрсетіңіз:","a":"Заман, Мекен, Ихуан, Рабти сұлтан.","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc» файлында және мұғалімнің тізімінде бұл төртеуі нақты аталған."},{"n":169,"q":"Қожа Ахмет Ясауидің бауырластық... деген ұстанымын көрсетіңіз:","a":"Ихуан.","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Ихуан – бауырластық, адамды құрметтеу»."},{"n":170,"q":"Қожа Ахмет Ясауидің мемлекет басшысына беріктік... деген ұстанымын көрсетіңіз:","a":"Рабти сұлтан (Сұлтанға байланысу).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Рабти сұлтан – заң, мемлекет, мемлекет басшысына бағыну»."},{"n":171,"q":"Қожа Ахмет Ясауидің Отанда тыныштық... уақытты бағалау... деген ұстанмыны көрсетіңіз:","a":"Заман.","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Заман – уақыт» және қоғам тыныштығы туралы айтылады."},{"n":172,"q":"Түркі халықтары үшін... дәстүрлі түркілік дүниетаным және ислам өркениеті арасындағы үйлесімділікті қамтамасыз еткен... ілім:","a":"Ясауи ілімі.","e":"Мұғалімнің хабарламасында: «ислам өркениеті мен дәстүрлі түркілік дүниетаным арасындағы еркін сұхбат» деп Ясауи ілімін сипаттаған."},{"n":173,"q":"Ясауи ілімі дегеніміз:","a":"Түркілік дүниетаным негізінде қалыптасқан сопылық-моральдық ілім.","e":"«Ясауитану. лекция. көктем. 2024.docx» файлындағы жалпы анықтама."},{"n":174,"q":"Қожа Ахмет Ясауидің ілімінің қалыптасуындағы негізгі құндылықтық бастаулардың трансформациялық тұғыры мен ұстындық негізі:","a":"Ислам құндылықтарын түркілік таныммен сабақтастыру.","e":"«Кітап. ҚАЗАҚ ДАЛАСЫНЫҢ ДІНИ ТАНЫМ ТҰҒЫРЛАРЫ.doc» файлында исламның түркі даласындағы трансформациясы туралы жазылған."},{"n":175,"q":"Қожа Ахмет Ясауидің ілімі қалыптасуының екі негізі:","a":"Құран мен Сүннет (немесе Шариғат пен Тариқат).","e":"Мұғалімнің тізімінде: «Алла, Құран, сүннет» деп басты қайнар көздер көрсетілген."},{"n":176,"q":"Қожа Ахмет Ясауидің алғашқы шәкірті атақты Арыстан Баптың ұлы:","a":"Мансұр Ата.","e":"«9-10 Лекцияға қосымша.docx»: «Иасауидың алғашқы шәкірті атақты Арыстан Баптың ұлы Мансұр Ата»."},{"n":177,"q":"Қожа Ахмет Ясауидің тариқатындағы... тарихи сабақтастық шынжыры-силсиласы бастау алады:","a":"Хз. Мұхаммед пайғамбардан және Хз. Әлиден.","e":"«miratul kulub tusindirmeleri.doc» және «Neseb-name» бойынша силсила Пайғамбардан бастау алады."},{"n":178,"q":"Қожа Ахмет Ясауи жолының моральдық, этикалық негіздерін хатқа түсірген, Ясауи жолы мен мәдениетінің XVI ғасырдағы көрнекті өкілі:","a":"Сұлтан Ахмет Хазини.","e":"Мұғалімнің тізімінде: «Сұлтан Ахмет Хазини» бар. Оның «Жауахир-ул Абрар» (XVI ғ.) кітабы Ясауи жолының энциклопедиясы саналады."},{"n":179,"q":"Ясауи ілімінің XVI ғасырда өмір сүрген татар халқынан шыққан ойшылы:","a":"Құл Шәріп.","e":"«Жинақ.Яссауи мадениет.docx»: «Құл Шариф... сияқты тұлғалар Яссауиге мадақ жырларын арнаған». Ол Қазан хандығында (XVI ғ.) өмір сүрген."},{"n":180,"q":"«Диуани хикметтегі»... адамгершілік мұратты жырлаумен ерекшеленетін Ясауи ілімінің XIX ғасырдағы қазақ даласындағы өкілі:","a":"Абай Құнанбайұлы (немесе Шәкәрім / Майлықожа).","e":"Мұғалімнің тізімінде: «Абай, Шәкәрім, Майлықожа» есімдері қатар тұр. 19-ғасырдағы адамгершілік мұраттарды (Толық адам) көтерген – Абай. Лекция тақырыбында да «Абай, Шәкәрім... рухани сабақтастық» делінген. Тестте көбіне Абай немесе Майлықожа келеді."},{"n":181,"q":"XV ғ. екінші жартысы... көшпелі өзбек ханы Әбілқайыр ханның немересі, Қожа Ахмет Яссауиге жыр арнаған хан:","a":"Мұхаммед Шайбани хан.","e":"«Жинақ.Яссауи мадениет.docx» файлында: «Мұхамбет Шайбани... сияқты тұлғалар Яссауиге мадақ жырларын арнаған» деп жазылған."},{"n":182,"q":"Қожа Ахмет Ясауи мәдениетінің көрнекті өкілдерінің бірегейі «толық адам» ілімін қалыптастырған қазақ халқының дана - ойшылы:","a":"Абай Құнанбайұлы.","e":"Мұғалімнің тізімінде «Абай, Шәкәрім» есімдері бар және «8-15 Лекцияға қосымша.docx» файлында Абайдың «толық адам» концепциясы Ясауи ілімімен сабақтастықта қарастырылған."},{"n":183,"q":"Түркі мұсылман халықтары көпшілігінің ұстанатын діни мазхабы:","a":"Ханафи мазхабы.","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Біздің жолымыз – Ханафи мазхабы»."},{"n":184,"q":"Будда, Христиан, Ислам діндері қалай аталады:","a":"Әлемдік діндер.","e":"Мұғалімнің «Кілт сөздер» тізімінде: «Әлемдік діндер, Ұлттық діндер» деп бөліп көрсетілген."},{"n":185,"q":"Исламда өзіне кітап түскен, шариғат алып келген пайғамбар аталады:","a":"Расул.","e":"«Ясауитану пәні сөздік.doc»: «Нәби – хабаршы, Расул – елші (кітап түскен)»."},{"n":186,"q":"Күнделікті бес рет құлшылық ету қай дінде:","a":"Ислам дінінде.","e":"Жалпы білім және «Ясауи жеті ұстанымы.doc» файлында намаз туралы айтылады."},{"n":187,"q":"Құдайды жоққа шығару, сенбеу:","a":"Атеизм.","e":"Мұғалімнің тізімінде: «атеизм, монотеизм, политеизм» деп терминдер берілген."},{"n":188,"q":"Пайғамбарға уахи неше жыл келді:","a":"23 жыл.","e":"Тарихи дерек бойынша (610-632 жылдар аралығы)."},{"n":189,"q":"Хз.Мұхаммедтің пайғамбарлық миссиясының мәні:","a":"Таухидті (Жалғыз Құдайға сенуді) орнату және көркем мінезді толықтыру.","e":"«Кітап.Ислам мәдениет қалыптастырушы дін.doc»: Пайғамбардың мақсаты – ізгілікті (ахлақты) орнату."},{"n":190,"q":"Ұлттық діндерге жатады:","a":"Индуизм, Иудаизм, Синтоизм, Конфуцийшілдік.","e":"Мұғалімнің тізімінде «Ұлттық діндер» бар."},{"n":191,"q":"”Насаим-ул Махаббат” атты кітабында Ясауиге ”Түркістан халқының құбыласы” деп баға берген түркі халықтарының XV ғ. өмір сүрген ортақ ақыны,ойшылы:","a":"Әлішер Науаи.","e":"Мұғалімнің тізімінде: «Алишер Науаи» есімі бар және «Жинақ.Яссауи мадениет.docx» файлында Науаидың Ясауи туралы жазғаны айтылады."},{"n":192,"q":"“Бастағы көз” - тәнді ғана көреді... Жаралыс басы-қозғалыс... әлемді сол мән жаратқан деген, XX ғ. Ясауи ізбасарларының... өкілі:","a":"Шәкәрім Құдайбердіұлы.","e":"Бұл Шәкәрімнің «Үш анық» және өлеңдеріндегі философиясы. Мұғалімнің тізімінде Шәкәрім есімі бірнеше рет кездеседі."},{"n":193,"q":"Ясауи ілімінде Аллаға құлшылықтың ең жоғарғы халі – ..........................:","a":"Махаббат (Аллаға ғашық болу).","e":"«Ясауи жеті ұстанымы.doc»: Бірінші ұстаным – «Аллаһқа ғашық болу». Құлшылықтың шыңы – қорқыныш емес, махаббат."},{"n":194,"q":"Қожа Ахмет Ясауи бабамызды түрік халықтарының ұстазы ретінде қалай атаған:","a":"Пір-і Түркістан (немесе Шайх ул-Машайх).","e":"Мұғалімнің тізімінде: «Пири Түркістан, Шайх ул машайх» атаулары берілген."},{"n":195,"q":"Ясауи ілімі қай құқықтық (фықһтық, амалдық) мәзхабқа жатады:","a":"Ханафи (Әбу Ханифа) мазхабы.","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Біздің жолымыз – Ханафи мазхабы». (Амал сұралғандықтан – Ханафи)."},{"n":196,"q":"Қожа Ахмет Ясауидің шежіресі «Насабнама» еңбегінің авторы:","a":"Мәуләнә Сафиуддин (Орын Қойлақи).","e":"«miratul kulub tusindirmeleri.doc» файлында: «Mevlana Safiyuddin, Neseb-Name» деп нақты көрсетілген."},{"n":197,"q":"Қожа Ахмет Ясауидің шәкірті:","a":"Сүлеймен Бақырғани (Хакім ата)..","e":"«9-10 Лекцияға қосымша.docx»: «Ең мәшһүр шәкірті Сүлеймен Бақырғани»."},{"n":198,"q":"Ясауи ілімі қай сенімдік мәзхабқа жатады:","a":"Матуриди.","e":"Алдыңғы талқылауымыз және мұғалімнің талабы бойынша: Сенім (доктрина/ақида) сұралса – Матуриди."},{"n":199,"q":"Ясауи ілімінде кемелдікке жетудің шарттары:","a":"4 қақпа (Шариғат, Тариқат, Мағрифат, Ақиқат).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc» файлында кемелдікке жетудің сатылары ретінде осы төртеуі көрсетілген."},{"n":200,"q":"Ясауи ілімінде кемелдікке жетудегі мақамдар саны:","a":"40 (Қырық).","e":"«Төрт қақпа, қырық мақам» қағидасы («Пақырнамада» жазылған)."},{"n":201,"q":"Қожа Ахмет Ясауидің рухани ілімінде кемелденудің сатылары:","a":"Шариғат, Тариқат, Мағрифат, Ақиқат.","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc» және мұғалімнің тізімінде: «Ясауи ілімінде төрт асу, сатылар: шариғат-тариқат-мағрифат-хақиқат» деп жазылған."},{"n":202,"q":"Қожа Ахмет Ясауидің ең алғашқы ұстазы:","a":"Арыстан баб (Рухани ұстазы).","e":"«9-10 Лекцияға қосымша.docx»: «Арыстан бабтан аманатты алды... тәрбиеленді». (Кейде алғашқы сауатын ашқан әкесі Ибраһим ата делінеді, бірақ тестте көбіне Арыстан баб сұралады)."},{"n":203,"q":"Қожа Ахмет Ясауи қанша жыл өмір сүрген:","a":"73 жыл (Аңыз бойынша 125 жас, жер астына 63 жаста кірген).","e":"«Ясауитану. лекция. көктем. 2024.docx»: 1093-1166 жж. (73 жас). Тестте көбіне 63 жас (жер астына кірген жасы) немесе 73 жас (жалпы өмірі) сұралады."},{"n":204,"q":"Қожа Ахмет Ясауидің анасының есімі:","a":"Қарашаш ана (Айша бибі).","e":"Мұғалімнің тізімінде: «Қарашаш Ана, Гаухар Ана» есімдері бар. Қарашаш – анасы."},{"n":205,"q":"Қожа Ахмет Ясауидің ұлы мен қызының есімдері:","a":"Ұлы – Ибраһим (ерте қайтқан), қызы – Гауһар (Гауһар ана).","e":"Мұғалімнің тізімінде «Гаухар, Ибрахим» есімдері бар."},{"n":206,"q":"«Пақырнама» еңбегінің авторы:","a":"Қожа Ахмет Ясауи.","e":"Мұғалімнің тізімінде: «Диуани хикмет, Миратул қулуб, Пақырнама» тізілген. Пақырнама Ясауиге телінеді."},{"n":207,"q":"Абайдың философиясындағы “мен және менікі” деген ұғымдар нені білдіреді:","a":"«Мен» – жан (ақыл/рух), «Менікі» – тән (дене).","e":"«8-15 Лекцияларға қосымша материал.doc» файлында: «...ақыл мен жан – мен, ал тән – менікі» деп Абайдың 27-қара сөзіне сілтеме жасалған."},{"n":208,"q":"Қожа Ахмет Ясауидің ұстазы:","a":"Арыстан баб (және Жүсіп Хамадани).","e":"«9-10 Лекцияға қосымша.docx» және «Сопылық тарихы...doc» файлдарында осы екі тұлға ұстаздары ретінде аталады."},{"n":209,"q":"Ахмет Ясауи iлiмiн Мұхаммед Пайғамбар тұлғасымен рухани байланыстыра баяндайтын аңыз:","a":"Құрма аңызы (Аманат).","e":"Мұғалімнің тізімінде: «құрма аңызы» деп көрсетілген. Пайғамбардың жеген құрмасын Арыстан баб арқылы Ясауиге беруі."},{"n":210,"q":"Қожа Ахмет Ясауидің әкесi:","a":"Ибраһим Ата.","e":"Мұғалімнің тізімінде: «Ибрахим шейх» деп жазылған. Сайрамдағы Ибраһим ата – әкесі."},{"n":211,"q":"Ахмет Ясауидiң 63 жастан соң өмір сүрген жерасты мекені:","a":"Қылует (Ғар / Шілхана).","e":"Мұғалімнің тізімінде: «қылует, ғар» сөздері бар. «Кітап.Қожа Ахмет Ясауи есімімен байланысты аңыз...doc» сөздігінде: «Шілхана – қылуеттің парсыша атауы»."},{"n":212,"q":"Түркiстан қаласының ескi атауы:","a":"Иассы (Ясы).","e":"Мұғалімнің тізімінде: «Иасы, Түркістан» деп қатар берілген."},{"n":213,"q":"Қылует дегеніміз:","a":"Жер асты ғибадатханасы (Алламен оңаша қалу орны).","e":"Мұғалімнің тізімінде «қылует» сөзі «риязат, мужахада» (құлшылық түрлерімен) қатар тұр."},{"n":214,"q":"Қожа Ахмет Ясауи адам баласы шындықтан бейхабар қалғанда... ақиқатты адам баласына ескертіп, тікелей еске салып отыратын таным көзі ........................деп біледі:","a":"Хикмет (немесе Құран).","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Хикмет – Құранның мазмұны... Алладан келген сыр». Адам ұмытқанда еске салатын – Хикмет."},{"n":215,"q":"Қожа Ахмет Ясауи ілімінде “жан тыныштығы”, “шындыққа жету” адамгершілік қасиет пен сипатқа ұласу арқылы ......................жүзеге асады:","a":"Өзін-өзі танумен.","e":"Мұғалімнің тізімінде: «адамның өзін-өзі тануы, жүрек танымы» деп ерекше көрсетілген. «Ясауитану лекция» файлында: «Иасауи ілімі... өзін өзі тану жолы»."},{"n":216,"q":"Ясауи ілімінде адамның Аллаға қауышуының жолы:","a":"Махаббат (Ғашықтық).","e":"«Ясауи жеті ұстанымы.doc»: Бірінші ұстаным – «Аллаһқа ғашық болу»."},{"n":217,"q":"Қожа Ахмет дүниетанымының мәні:","a":"Адамның өзін-өзі тануы (және Кемелдену).","e":"«Ясауитану. лекция. көктем. 2024.docx»: «Ясауи ілімінің мәні... адамдық мәннің ақиқатын табу»."},{"n":218,"q":"Ясауи хикметтерінің мәні, философиясының өзегі:","a":"Адам (Адамды сүю / Адамды жетілдіру).","e":"«Қожа Ахмет Яссауидің нақыл сөздері.doc»: «Бұл еңбектегі хикметтердің мәні, философиясының өзегі – адам» деп нақты жазылған."},{"n":219,"q":"Қожа Ахмет Ясауи дүниетанымында халқына жақсы мен жаманның... арасын айыруға жөн сілтейтін... дана тұлға:","a":"Кемел адам (Инсани Кәміл).","e":"Мұғалімнің тізімінде «кемел адам» ұғымы бірнеше рет кездеседі. Ол – қоғамға үлгі болатын тұлға."},{"n":220,"q":"«Сүннет еткен кәпір де болса берме азар. Көңілі қатты діл азардан Құдай бизар» деген хикмет:","a":"Діни төзімділікке шақырады (Толеранттылық).","e":"Мұғалімнің тізімінде: «діни төзімділік-хош көру» деп арнайы термин ретінде жазылған."},{"n":221,"q":"Түркі әлемінің ең ұлық ғұламасы, ілімі мен мұрасы қазіргі кездегі ислам діні мен түркі мәдениетінің қалыптасуына үлкен ықпал еткен тұлға:","a":"Қожа Ахмет Ясауи.","e":"Сұрақтың сипаттамасы тікелей Ясауиге арналған («Ясауитану лекция» кіріспесі)."},{"n":222,"q":"Ясауидің идеялары мен философиясы ислам мәдениетінің ерекшеліктерімен және түркі тілдес халықтардың дәстүрлерімен:","a":"Үйлесім тапқан (Сабақтас / Синтезделген).","e":"Мұғалімнің тізімінде: «ислам өркениеті мен дәстүрлі түркілік дүниетаным арасындағы еркін сұхбат» (диалог/синтез) деп көрсетілген."},{"n":223,"q":"Ұлттық пантеон ретінде кесенеге жерленген қазақтың XVIII ғ. атақты биі:","a":"Қазыбек би.","e":"Мұғалімнің тізімінде: «Қазыбек би» есімі бар. (Төле би Ташкентте, Әйтеке би Нұратада, Ясауи кесенесінде жатқан – Қазыбек би)."},{"n":224,"q":"Ұлттық пантеон ретінде кесенеге жерленген қазақтың XVIII ғ. атақты ханы:","a":"Абылай хан.","e":"Мұғалімнің тізімінде: «Абылай хан» есімі бар. Ол кесене дәлізінде жерленген."},{"n":225,"q":"Құран қай дiнiнiң қасиеттi кiтабы:","a":"Ислам дінінің.","e":"Жалпы білім және «Кітап.Ислам мәдениет қалыптастырушы дін.doc»."},{"n":226,"q":"Ясауи дүниетанымы - адамды ішкі еркіндікке жетелейтін:","a":"Рухани ілім (немесе Рухани жол).","e":"«8-15 Лекцияларға қосымша материал.doc» тақырыбы: «Рухани еркіндік». Ясауи ілімі адамды нәпсі құлдығынан босатып, рухани еркіндікке жеткізеді."},{"n":227,"q":"Мұхаммед пайғамбардың өмір сүрген жылдары:","a":"570-632 жж.","e":"Ислам тарихынан белгілі факт."},{"n":228,"q":"Ясауи ілімінің басты қайнары:","a":"Құран мен Сүннет.","e":"Мұғалімнің тізімінде «Алла, Құран, сүннет» бірінші кезекте тұр. «Ясауитану лекция» файлында: «Ясауи ілімінің басты қайнары – Құран»."},{"n":229,"q":"Ясауи ілімінің практикалық негізі:","a":"Тариқат (немесе Сопылық).","e":"«Қожа Ахмет Иасауи төрт ұстанымы.doc»: «Бұл жолдың... психотехникалық жүйесі (практикасы) – тариқат»."},{"n":230,"q":"Исламның таухид концепциясы:","a":"Алланың бірлігіне сену (Монотеизм).","e":"Мұғалімнің тізімінде: «Исламның таухид концепциясы, монотеизм» деп жазылған."},{"n":231,"q":"Исламда иманның негізгі шарттарының бірі:","a":"Аллаға сену (немесе Ақыретке сену / Кітапқа сену).","e":"Мұғалімнің тізімінде «иман, ислам» сөздері бар. Иманның 6 шартының ең бастысы – Аллаға сену."},{"n":232,"q":"Әзіреті Сұлтан кесенесінің сыртқы мозайкаларындағы көркем жазу стилі:","a":"Куфи (Геометриялық куфи).","e":"Мұғалімнің тізімінде: «куфи жазуы» деп нақты көрсетілген. Кесене қабырғасындағы Алла, Мұхаммед деген жазулар осы стильде."},{"n":233,"q":"Хз.Мұхаммед пайғамбардың ғарышқа көтеріліп Алламен кездесуі қалай аталады:","a":"Миғраж.","e":"Мұғалімнің тізімінде: «миғраж» сөзі бар. «Қожа Ахмет Ясауи Диуани хикмет 1-6 хикметтер...doc» файлында 1-хикметте: «Сол кеште миғраж шығып, дидар көрді» делінген."},{"n":234,"q":"Ясауи рухани ілімінде Алланы іздеуші, талапкер яғни тариқат жолындағылар қалай аталады:","a":"Мүрид (немесе Тәліп).","e":"Мұғалімнің тізімінде: «шәкірт, талаба, мурид» деп қатар берілген. Тариқатқа түскен адам – мүрид."},{"n":235,"q":"Сопылық жолдағы орындалатын айрықша құлшылық амалдары:","a":"Зікір, Риязат, Қылует, Мужахада.","e":"Мұғалімнің тізімінде осы терминдердің бәрі (зікір, риязат, қылует) құлшылық түрлері ретінде көрсетілген. Тест нұсқасында көбіне «Зікір» немесе «Риязат» келеді."},{"n":236,"q":"Ясауи мәдениеті дегеніміз:","a":"Ислам өркениеті мен түркілік дүниетанымның үйлесімі (Синтезі).","e":"Мұғалімнің хабарламасындағы негізгі ой және «Ясауитану лекция» файлының мазмұны бойынша: Ясауи мәдениеті – исламды түркілік таныммен біріктірген феномен. Ясауи іліміндегі «Төрт қақпа, қырық мақам» қағидасы бойынша, адам рухани кемелдікке жету үшін әр сатыда (қақпада) 10 түрлі міндетті (мақамды) орындауы тиіс. Бұл «Пақырнама» еңбегінде толық баяндалады."}];
+</script>
+<script>
+(()=>{
+'use strict';
+const Q=DATA;
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d');
+const app=$('#app'),stage=$('#stage');
+let W=360,H=200,GY=108,SC=3;
+const mod=(a,n)=>((a%n)+n)%n;
+const hs=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const R=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
+const D=(cx,cy,r,c)=>{ctx.fillStyle=c;for(let dy=-r;dy<=r;dy++){const w=Math.floor(Math.sqrt(r*r-dy*dy+r*.7));ctx.fillRect(Math.round(cx-w),Math.round(cy+dy),w*2+1,1)}};
+
+/* ---------- save ---------- */
+let SAVE={stars:{},st:{},auto:null,sound:true};
+try{const s=JSON.parse(localStorage.getItem('yasaui-quest-v1')||'null');if(s)SAVE=Object.assign(SAVE,s)}catch(e){}
+const persist=()=>{try{localStorage.setItem('yasaui-quest-v1',JSON.stringify(SAVE))}catch(e){}};
+if(SAVE.auto===null)SAVE.auto=matchMedia('(pointer:coarse)').matches;
+
+/* ---------- seasons ---------- */
+const ORDER=['spring','summer','autumn','winter'];
+const SE={
+spring:{ru:'Весна',kk:'Көктем',sw:'#ff9ec4',sky:['#8fd8ff','#d4f1ff','#fbe3f1'],sun:{c:'#fff4c2',r:11},cloud:'#ffffff',hill:['#bfe6cf','#98d6ae'],far:'#86cba0',mid:'#52b07c',mid2:'#6cc58e',trunk:'#4a3d3a',near:'#27453a',nearE:'#3a6a55',leaf:'#2f8a5f',leaf2:'#3fa673',gt:'#9af065',gm:'#4cbc52',gd:'#2f8f45',dirt:'#7c5b46',dk:'#5f4434',lt:'#98745a',bush:'#3f9f63',bush2:'#59bb7c',amb:'petal',blossom:true,en:[['slime','g'],['mush','p'],['bee','y']]},
+summer:{ru:'Лето',kk:'Жаз',sw:'#ffd35a',sky:['#3aaeff','#8fdcff','#dff8ff'],sun:{c:'#fffbd0',r:14,rays:true},cloud:'#ffffff',hill:['#8fe0a8','#63cb86'],far:'#4cb97d',mid:'#1f9d5f',mid2:'#2fb572',trunk:'#3d3228',near:'#1d3a2c',nearE:'#2e5a44',leaf:'#1a7a4c',leaf2:'#26a066',gt:'#7dea3c',gm:'#33b440',gd:'#217a35',dirt:'#72503a',dk:'#563b2b',lt:'#8f6a4e',bush:'#2c9a52',bush2:'#4ab86a',amb:'fly',en:[['bee','y'],['slime','o'],['mush','r']]},
+autumn:{ru:'Осень',kk:'Күз',sw:'#ff8a2a',sky:['#f5a65b','#ffd19a','#fff0d2'],sun:{c:'#fff0b0',r:13},cloud:'#fff3df',hill:['#f0b873','#e09a52'],far:'#d9923f',mid:'#cf6a2a',mid2:'#e6a53a',trunk:'#44302a',near:'#3b2a22',nearE:'#5a4033',leaf:'#b4481f',leaf2:'#d9772a',gt:'#d4cf55',gm:'#9aa832',gd:'#6f7f26',dirt:'#6e4a32',dk:'#533524',lt:'#8d6446',bush:'#c4542a',bush2:'#e08a33',amb:'leaf',en:[['pump','o'],['mush','b'],['bat','p']]},
+winter:{ru:'Зима',kk:'Қыс',sw:'#9fd4ff',sky:['#7ea4d8','#c7ddf5','#f2f8ff'],sun:{c:'#ffffff',r:9},cloud:'#eef5ff',hill:['#eaf3fb','#d3e3f3'],far:'#8fb0c4',mid:'#3d7289',mid2:'#4f8ba3',trunk:'#2f3b46',near:'#2b3b4c',nearE:'#44596e',leaf:'#2f6174',leaf2:'#3e7b8f',gt:'#ffffff',gm:'#dcebf8',gd:'#b6cde3',dirt:'#6a6580',dk:'#53506a',lt:'#847f9c',bush:'#e8f3fc',bush2:'#ffffff',amb:'snow',en:[['slime','i'],['ghost','w'],['bat','i']]}
+};
+const ECOL={g:{b:'#6fe05a',d:'#3fa83a',h:'#c4ffa8'},o:{b:'#ffb347',d:'#d9822b',h:'#ffe3a8'},i:{b:'#7fd4ff',d:'#4a9bd9',h:'#e0f6ff'},p:{b:'#ff7fb0',d:'#c84a7e',h:'#ffc2da'},r:{b:'#e0483a',d:'#9c2a26',h:'#ff9a8a'},b:{b:'#b8743c',d:'#7a4a24',h:'#e0a468'},y:{b:'#ffd23a',d:'#2b1a3a',h:'#fff1a0'},w:{b:'#f4f8ff',d:'#9fb4dd',h:'#ffffff'}};
+
+/* ---------- levels ---------- */
+const PER=10,LEVELS=[];
+for(let i=0;i*PER<Q.length;i++){const qs=[];for(let k=i*PER;k<Math.min(Q.length,(i+1)*PER);k++)qs.push(k);LEVELS.push({id:i+1,qs,season:ORDER[i%4]})}
+
+/* ---------- audio ---------- */
+let AC=null;
+function tone(f,d,type='square',v=.05,to=null,delay=0){
+  if(!SAVE.sound)return;
+  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
+    const t0=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);
+    if(to)o.frequency.exponentialRampToValueAtTime(to,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);
+    o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+d+.02)}catch(e){}
+}
+const SFX={
+  jump:()=>tone(300,.14,'square',.04,620),gem:()=>{tone(880,.08,'triangle',.06);tone(1320,.1,'triangle',.05,null,.06)},
+  good:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.16,'triangle',.07,null,i*.07)),
+  bad:()=>{tone(200,.3,'sawtooth',.06,80)},spawn:()=>tone(620,.3,'square',.04,180),
+  hit:()=>tone(160,.2,'square',.06,40),cast:()=>tone(500,.18,'sine',.06,1100),
+  win:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,.22,'triangle',.07,null,i*.1)),
+  heal:()=>{tone(660,.1,'sine',.06);tone(990,.15,'sine',.06,null,.08)}
+};
+
+/* ---------- state ---------- */
+let T=0;const keys={l:0,r:0};
+const G={mode:'menu',st:'menu',paused:false,p:null,cam:0,sA:'spring',sB:'spring',bl:0,deco:[],parts:[],floaters:[],amb:[],after:[],shake:0,demoT:0,lastCam:0};
+let GYR=.72,gyF=108;
+function setMode(m){
+  G.mode=m;GYR=m==='menu'?.72:(innerHeight>innerWidth*1.05?.62:.54);
+  $('#panel').style.setProperty('--pmax',Math.round((1-GYR)*100-3)+'%');
+  resize();
+}
+function resize(){
+  const cw=stage.clientWidth||innerWidth,ch=stage.clientHeight||innerHeight;
+  SC=Math.min(ch/200,Math.max(cw/(ch>cw*1.05?215:260),1.4));
+  W=Math.ceil(cw/SC);H=Math.ceil(ch/SC);cv.width=W;cv.height=H;GY=Math.round(H*GYR);gyF=GY;ctx.imageSmoothingEnabled=false;
+}
+addEventListener('resize',()=>{setMode(G.mode)});
+
+function newScene(season){
+  Object.assign(G,{sA:season,sB:season,bl:0,cam:0,lastCam:0,enemy:null,bolt:null,deco:[],parts:[],floaters:[],after:[],nextDeco:140,flag:null,shake:0,
+    p:{x:60,y:0,vy:0,jumps:0,face:1,anim:0,hurt:0,cast:0,onG:true,moving:false,win:0}});
+  initAmb();
+}
+function initAmb(){
+  const s=G.bl>.5?G.sB:G.sA,t=SE[s].amb;G.ambT=t;const n=t==='snow'?70:34;G.amb=[];
+  for(let i=0;i<n;i++)G.amb.push({x:Math.random()*W,y:Math.random()*H*.85,ph:Math.random()*6.28,sp:.6+Math.random()});
+}
+
+/* ---------- world helpers ---------- */
+function groundH(x){let h=0;for(const d of G.deco)if(d.t==='stone'&&Math.abs(x-d.x)<d.w/2+3&&d.h>h)h=d.h;return h}
+function spawnDeco(){
+  const lim=G.flag?G.flag.x-70:Infinity;
+  while(G.nextDeco<G.cam+W+160&&G.nextDeco<lim){
+    const x=G.nextDeco,r=Math.random();
+    if(r<.55){for(let k=0;k<5;k++)G.deco.push({t:'gem',x:x+k*13,y:12+Math.sin(k/4*Math.PI)*30,got:false});G.nextDeco=x+rnd(150,230)}
+    else if(r<.85){G.deco.push({t:'stone',x,w:14,h:9});G.nextDeco=x+rnd(130,220)}
+    else G.nextDeco=x+rnd(100,170);
+  }
+  G.deco=G.deco.filter(d=>d.x>G.cam-120);
+}
+function burst(x,y,cols,n,sp=60,life=.7,g=140){for(let i=0;i<n;i++){const a=Math.random()*6.28,s=rnd(sp*.3,sp);G.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-sp*.4,l:rnd(life*.6,life),m:life,c:pickOne(cols),s:Math.random()<.4?2:1,g})}}
+function floater(x,y,txt,c='#ffd35a'){G.floaters.push({x,y,txt,t:0,c})}
+
+/* ---------- player ---------- */
+function jump(){
+  const p=G.p;
+  if(p.onG){p.vy=178;p.jumps=1;p.onG=false;SFX.jump();burst(p.x,GY-1,['#fff','#cdeccd'],4,25,.3,0)}
+  else if(p.jumps<2){p.vy=165;p.jumps=2;SFX.jump();burst(p.x,GY-p.y,['#fff','#ffe27a','#ff9ec4'],8,40,.4,0)}
+}
+function movePlayer(dt,dir){
+  const p=G.p,sp=G.mode==='menu'?46:64;
+  let nx=p.x+dir*sp*dt;
+  if(dir!==0){p.face=dir;
+    const gh=Math.max(groundH(nx-3),groundH(nx+3));if(gh>p.y+10)nx=p.x}
+  if(G.mode!=='menu')nx=Math.max(nx,G.cam+10);
+  p.moving=Math.abs(nx-p.x)>.01;p.x=nx;
+  if(p.moving&&p.onG)p.anim+=dt;
+  p.vy-=520*dt;p.y+=p.vy*dt;
+  const g=groundH(p.x);
+  if(p.y<=g){if(!p.onG&&p.vy<-60)burst(p.x,GY-g,['#fff','#cdeccd'],3,18,.25,0);p.y=g;p.vy=0;p.onG=true;p.jumps=0}else p.onG=false;
+  if(p.hurt>0)p.hurt-=dt;if(p.cast>0)p.cast-=dt;
+  // gems
+  for(const d of G.deco)if(d.t==='gem'&&!d.got&&Math.abs(p.x-d.x)<9&&Math.abs(p.y+14-d.y)<15){
+    d.got=true;SFX.gem();burst(d.x,GY-d.y,['#4de1ff','#bff6ff','#fff'],7,40,.5,40);
+    if(G.mode==='play'){G.score+=10;hudScore()}}
+}
+
+/* ---------- enemies ---------- */
+function spawnEnemy(){
+  const p=G.p,q=G.queue[0],[kind,col]=pickOne(SE[G.sA===G.sB?G.sA:G.sB].en);
+  const dx=Math.min(135,W*.42);
+  G.deco=G.deco.filter(d=>!(d.t==='stone'&&Math.abs(d.x-(p.x+dx))<34));
+  G.enemy={x:p.x+dx,h:70,vy:0,kind,col,t:0,state:'in',lunge:0,dead:0};
+  burst(G.enemy.x,GY-30,['#b58cff','#7d5ce0','#e8dcff'],14,55,.6,20);
+  SFX.spawn();G.st='ask';p.face=1;G.cur=q;showAsk();
+}
+function drawEnemy(e){
+  const t=e.t,x=e.x-G.cam,c=ECOL[e.col];
+  let y=GY-e.h;
+  if(e.lunge>0){const k=e.lunge/.35;y-=Math.sin(k*Math.PI)*6}
+  ctx.save();
+  let ox=0;
+  if(e.lunge>0){const k=e.lunge/.35;ox=-Math.sin(k*Math.PI)*(e.x-G.p.x-20)}
+  if(e.state==='dead'){const k=e.dead/.35;ctx.globalAlpha=Math.max(0,1-k);y-=k*10}
+  const X=x+ox;
+  // shadow
+  ctx.globalAlpha*=.3;R(X-8,GY-1,16,2,'#000');ctx.globalAlpha=e.state==='dead'?Math.max(0,1-e.dead/.35):1;
+  const s=Math.round(Math.sin(t*6)),L=e.state==='dead'?0:0;
+  switch(e.kind){
+  case 'slime':
+    R(X-9,y-4,18,4,c.d);R(X-8,y-9-s,16,6,c.b);R(X-6,y-13-s,12,5,c.b);R(X-3,y-15-s,6,3,c.b);R(X-5,y-12-s,3,2,c.h);
+    R(X-5,y-9-s,4,4,'#fff');R(X+1,y-9-s,4,4,'#fff');R(X-5,y-8-s,2,3,'#2b1a3a');R(X+1,y-8-s,2,3,'#2b1a3a');R(X-1,y-4-s,3,1,c.d);break;
+  case 'mush':{
+    const b=Math.abs(s);
+    R(X-4,y-8-b,8,8,'#fbe9cf');R(X-9,y-13-b,18,6,c.b);R(X-7,y-16-b,14,3,c.b);R(X-4,y-18-b,8,2,c.b);R(X-9,y-8-b,18,1,c.d);
+    R(X-6,y-14-b,3,3,'#fff');R(X+2,y-16-b,3,3,'#fff');R(X+4,y-12-b,2,2,'#fff');
+    R(X-3,y-6-b,2,3,'#2b1a3a');R(X+1,y-6-b,2,3,'#2b1a3a');R(X-4,y-8-b,3,1,'#2b1a3a');R(X+1,y-8-b,3,1,'#2b1a3a');break}
+  case 'bat':{
+    const by=y-18+Math.sin(t*4)*3,f=Math.sin(t*14)>0?-3:3;
+    R(X-15,by-2+f,11,3,c.b);R(X-12,by+1+f,6,2,c.d);R(X+5,by-2+f,11,3,c.b);R(X+6,by+1+f,6,2,c.d);
+    D(X,by,4,'#4a3a66');R(X-4,by-7,2,3,'#4a3a66');R(X+3,by-7,2,3,'#4a3a66');R(X-2,by-1,2,2,'#ff5a5a');R(X+1,by-1,2,2,'#ff5a5a');R(X-1,by+3,3,1,'#fff');break}
+  case 'ghost':{
+    const by=y-14+Math.sin(t*3)*3;
+    ctx.globalAlpha*=.25;D(X,by,13,'#bfe3ff');ctx.globalAlpha=e.state==='dead'?Math.max(0,1-e.dead/.35):1;
+    R(X-7,by-8,14,12,'#f4f8ff');R(X-5,by-11,10,3,'#f4f8ff');for(let k=0;k<4;k++)R(X-7+k*4,by+4+(k%2)*2,3,3,'#f4f8ff');
+    R(X-7,by,2,4,c.d);R(X-4,by-5,2,3,'#2b3a66');R(X+2,by-5,2,3,'#2b3a66');R(X-1,by,3,2,'#2b3a66');break}
+  case 'pump':{
+    const b=Math.abs(s);
+    D(X,y-8-b,8,'#ff8a2a');R(X-1,y-15-b,2,14,'#d9661a');R(X-7,y-9-b,2,6,'#d9661a');R(X+5,y-9-b,2,6,'#d9661a');R(X-1,y-19-b,3,4,'#4a7a2a');R(X+1,y-18-b,3,2,'#5fa83a');
+    R(X-5,y-11-b,3,3,'#3a1a0a');R(X+2,y-11-b,3,3,'#3a1a0a');R(X-4,y-5-b,8,2,'#3a1a0a');R(X-2,y-6-b,1,1,'#ffd23a');R(X+1,y-6-b,1,1,'#ffd23a');break}
+  case 'bee':{
+    const by=y-20+Math.sin(t*5)*3,f=Math.sin(t*30)>0?0:2;
+    ctx.globalAlpha*=.8;R(X-5,by-9-f,5,6,'#e8f6ff');R(X+1,by-9-f,5,6,'#e8f6ff');ctx.globalAlpha=e.state==='dead'?Math.max(0,1-e.dead/.35):1;
+    D(X,by,6,c.b);R(X-3,by-5,2,10,c.d);R(X+2,by-5,2,10,c.d);R(X-9,by,3,2,c.d);R(X-5,by-2,2,2,'#fff');R(X-5,by-1,1,2,'#2b1a3a');R(X-8,by+3,2,2,'#2b1a3a');break}
+  }
+  if(e.state==='idle'&&G.st==='ask'){ctx.globalAlpha=1;const bx=X+10,by=y-28+Math.sin(t*5)*1.5;R(bx-1,by-6,3,7,'#ff5a5a');R(bx-1,by+2,3,3,'#ff5a5a')}
+  ctx.restore();
+}
+
+/* ---------- hero ---------- */
+function drawHero(c,x,y,o){
+  const dir=o.dir||1;
+  const r=(dx,dy,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x+(dir>0?dx:-dx-w)),Math.round(y+dy),w,h)};
+  const skin='#ffdcc2',hair='#ff7fae',hairD='#e8578f',hat='#7d5ce0',hatD='#5a3fb5',dress='#3f9d6b',dressD='#2f8458',gold='#ffd35a',boot='#5a3a2a';
+  const f=Math.floor(o.anim*9)%4,walking=o.walking&&!o.air;
+  const bob=walking?(f%2?-1:0):(o.air?0:(Math.sin(o.t*3)>.6?-1:0));
+  const by=bob;
+  // legs
+  if(o.air){r(-3,-6,2,3,skin);r(1,-5,2,2,skin);r(-4,-3,4,3,boot);r(0,-3,4,2,boot)}
+  else{const sx=walking?[-2,0,2,0][f]:0,sy=walking&&(f===1||f===3)?-1:0;
+    r(-3+sx,-5,2,3,skin);r(-4+sx,-2+sy,4,2,boot);r(1-sx,-5,2,3,skin);r(0-sx,-2,4,2,boot)}
+  // back arm
+  const sw=walking?[1,0,-1,0][f]:0;
+  r(-6,-13+by+(o.win?-4:0),2,5,dressD);
+  // dress
+  r(-6,-9+by,12,4,dressD);r(-5,-13+by,10,5,dress);r(-4,-12+by,2,5,'#58c18a');r(-5,-9+by,10,1,gold);
+  // hair back
+  r(-7,-22+by,4,13,hairD);r(-6,-10+by,3,2,hairD);
+  // head
+  r(-4,-21+by,9,8,skin);
+  r(1,-18+by,2,3,'#3a2147');r(2,-18+by,1,1,'#fff');r(2,-15+by,2,1,'#ff9ab5');r(0,-14+by,2,1,'#d9667a');
+  // fringe + side
+  r(-5,-23+by,11,3,hair);r(-5,-20+by,2,6,hair);r(4,-21+by,2,5,hair);r(-2,-20+by,2,1,hair);
+  // hat
+  r(-9,-25+by,18,2,hatD);r(-6,-29+by,12,4,hat);r(-4,-33+by,9,4,hat);r(-2,-36+by,6,3,hat);r(2,-38+by,5,2,hat);r(5,-37+by,2,2,hatD);
+  r(-6,-26+by,12,1,gold);r(1,-28+by,2,2,'#59e0c5');r(-4,-32+by,2,2,'#9a7df0');
+  // front arm
+  if(o.cast>0){r(4,-14+by,6,2,dress);r(10,-15+by,2,3,skin);r(13,-19+by,1,8,'#8b5a2b');r(11,-22+by,5,5,'#ffe27a');r(12,-21+by,3,3,'#fff')}
+  else if(o.win){r(4,-17+by,2,5,dress);r(4,-19+by,2,2,skin)}
+  else if(o.air){r(4,-16+by,2,4,dress);r(4,-18+by,2,2,skin)}
+  else{r(4,-13+by+sw,2,4,dress);r(4,-9+by+sw,2,2,skin)}
+}
+
+/* ---------- background ---------- */
+function tree(x,base,h,S,i,far){
+  const col=far?S.far:(i%2?S.mid:S.mid2);
+  if(S.ru==='Зима'){
+    R(x-1,base-5,3,5,S.trunk);
+    for(let k=0;k<4;k++){const y=base-h+k*h*.2,w=6+k*Math.round(h*.13),hh=Math.round(h*.24);R(x-w/2,y,w,hh,col);R(x-w/2,y,w,2,'#f4f9ff');R(x-w/2+1,y+2,Math.max(2,w-6),1,'#dbe9f7')}
+  }else{
+    R(x-1,base-h*.5,3,h*.5,S.trunk);const rr=Math.round(h*.28);
+    D(x,base-h*.62,rr,col);D(x-rr*.7,base-h*.48,Math.round(rr*.7),col);D(x+rr*.7,base-h*.5,Math.round(rr*.7),col);
+    D(x-rr*.3,base-h*.72,Math.round(rr*.5),S.mid2===col?S.mid:S.mid2);
+    if(S.blossom&&!far){R(x-rr*.5,base-h*.7,2,2,'#ffc2da');R(x+rr*.3,base-h*.55,2,2,'#ffc2da');R(x,base-h*.85,2,2,'#fff')}
+  }
+}
+function scene(sk,cam,t){
+  const S=SE[sk];
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,GY);g.addColorStop(0,S.sky[0]);g.addColorStop(.6,S.sky[1]);g.addColorStop(1,S.sky[2]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // sun
+  const sx=W*.8,sy=Math.max(26,GY*.26);
+  if(S.sun.rays){ctx.globalAlpha*=.18;for(let k=0;k<8;k++){const a=k/8*6.28+t*.1;ctx.fillStyle='#fff6b0';ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+Math.cos(a)*120,sy+Math.sin(a)*120);ctx.lineTo(sx+Math.cos(a+.12)*120,sy+Math.sin(a+.12)*120);ctx.fill()}ctx.globalAlpha/=.18}
+  const ga=ctx.globalAlpha;ctx.globalAlpha=ga*.25;D(sx,sy,S.sun.r+7,S.sun.c);ctx.globalAlpha=ga;D(sx,sy,S.sun.r,S.sun.c);
+  // clouds
+  for(let k=0;k<5;k++){const x=mod(hs(k)*900-cam*.06-t*4,W+160)-80,y=10+hs(k+9)*GY*.38;ctx.globalAlpha=ga*.9;R(x,y+5,30,6,S.cloud);R(x+5,y+1,16,6,S.cloud);R(x+15,y+3,17,6,S.cloud);R(x-5,y+8,40,3,S.cloud);ctx.globalAlpha=ga}
+  // hills
+  for(let x=0;x<W+3;x+=3){const wx=x+cam*.1,hh=Math.sin(wx*.012)*14+Math.sin(wx*.031+2)*8+34;R(x,GY-hh,3,hh+2,S.hill[0])}
+  for(let x=0;x<W+3;x+=3){const wx=x+cam*.18+90,hh=Math.sin(wx*.017+1)*10+Math.sin(wx*.043)*5+20;R(x,GY-hh,3,hh+2,S.hill[1])}
+  // far trees
+  let off=cam*.24,cell=24,i0=Math.floor(off/cell)-1;
+  ctx.globalAlpha=ga*.85;for(let i=i0;i<=i0+W/cell+3;i++){if(hs(i*1.7)<.2)continue;tree(i*cell-off+hs(i)*10,GY-4,34+hs(i*2.3)*26,S,i,true)}ctx.globalAlpha=ga;
+  // mid trees
+  off=cam*.42;cell=40;i0=Math.floor(off/cell)-1;
+  for(let i=i0;i<=i0+W/cell+3;i++){if(hs(i*3.3)<.18)continue;tree(i*cell-off+hs(i*5)*14,GY,60+hs(i*4.1)*34,S,i,false)}
+  // rays
+  if(S.ru!=='Зима'){ctx.globalAlpha=ga*.07;ctx.fillStyle='#fffbd0';for(let k=0;k<3;k++){const x=mod(k*190+hs(k)*80-cam*.3+Math.sin(t*.3+k)*14,W+200)-60;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+36,0);ctx.lineTo(x+36-70,GY);ctx.lineTo(x-70,GY);ctx.fill()}ctx.globalAlpha=ga}
+  // near trunks
+  off=cam*.72;cell=170;i0=Math.floor(off/cell)-1;
+  for(let i=i0;i<=i0+W/cell+3;i++){if(hs(i*7.7)<.25)continue;const w=12+Math.floor(hs(i)*10),x=i*cell-off+hs(i*9)*60;
+    R(x,0,w,GY+3,S.near);R(x+w-3,0,3,GY+3,S.nearE);R(x+2,hs(i)*GY*.6+20,2,10,S.nearE);R(x+4,hs(i*3)*GY*.5+50,2,6,'#0e1c18')}
+  // canopy fringe
+  off=cam*.8;for(let x=-20;x<W+30;x+=9){const wx=Math.floor((x+off)/9),xx=wx*9-off;D(xx,-2+hs(wx)*6,8+Math.floor(hs(wx*2)*8),hs(wx*3)<.5?S.leaf:S.leaf2)}
+  if(S.ru==='Зима')for(let x=-20;x<W+30;x+=9){const wx=Math.floor((x+off)/9),xx=wx*9-off;R(xx-4,hs(wx)*6+6,9,2,'#eef6ff')}
+  // ground
+  R(0,GY,W,H-GY,S.dirt);
+  for(let y=GY+10;y<H;y+=11){const cs=14,j=Math.floor(y/11);const o2=cam,i1=Math.floor(o2/cs);for(let i=i1;i<=i1+W/cs+1;i++){const hv=hs(i*3.7+j*11.3);if(hv<.55){const px=i*cs-o2+hv*cs;R(px,y+hv*5,3+Math.floor(hv*4),2,hv<.25?S.dk:S.lt)}}}
+  const gg=ctx.createLinearGradient(0,GY,0,H);gg.addColorStop(0,'rgba(0,0,0,0)');gg.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=gg;ctx.fillRect(0,GY,W,H-GY);
+  R(0,GY,W,5,S.gm);R(0,GY,W,2,S.gt);
+  for(let x=0;x<W+4;x+=3){const wx=Math.floor((x+cam)/3);const hh=1+Math.floor(hs(wx)*4);R(wx*3-cam,GY+5,3,hh,S.gm);if(hs(wx*1.3)<.35)R(wx*3-cam,GY-1-Math.floor(hs(wx*2)*2),1,2,S.gt)}
+  R(0,GY+5,W,1,S.gd);
+  // bushes + flowers
+  cell=70;off=cam;i0=Math.floor(off/cell)-1;
+  for(let i=i0;i<=i0+W/cell+2;i++){const hv=hs(i*2.9);const x=i*cell-off+hv*40;
+    if(hv<.5){D(x,GY-5,7,S.bush);D(x+9,GY-4,5,S.bush2);D(x-8,GY-3,4,S.bush);if(S.ru==='Зима'){R(x-6,GY-12,12,2,'#fff');R(x-3,GY-13,6,1,'#fff')}}}
+  cell=19;i0=Math.floor(cam/cell)-1;
+  for(let i=i0;i<=i0+W/cell+2;i++){const hv=hs(i*5.1);if(hv>.55)continue;const x=i*cell-cam+hv*12;
+    if(sk==='spring'){R(x,GY-5,1,5,'#3a9a4a');const cc=['#ff8fc3','#fff','#ffd35a'][i&3?i%3:0];R(x-1,GY-7,3,3,cc);R(x,GY-6,1,1,'#fff6a0')}
+    else if(sk==='summer'){R(x,GY-8,1,8,'#2f8a3a');R(x-2,GY-11,5,5,'#ffd23a');R(x-1,GY-10,3,3,'#8a4a1a')}
+    else if(sk==='autumn'){if(i%3===0){D(x,GY-4,4,'#ff8a2a');R(x,GY-9,1,2,'#4a7a2a')}else{R(x-2,GY-4,5,2,'#d94a3a');R(x-1,GY-2,3,2,'#fbe9cf')}}
+    else{R(x,GY-5,1,5,'#9fd4ff');R(x-1,GY-4,3,1,'#9fd4ff');R(x-2,GY-3,5,1,'#e0f6ff')}}
+}
+function ambient(sk,dt){
+  const S=SE[sk],a=G.amb,dc=G.cam-G.lastCam;
+  for(const o of a){
+    o.x-=dc*.5;
+    if(S.amb==='petal'||S.amb==='leaf'){o.y+=(10+o.sp*14)*dt;o.x+=(Math.sin(T*1.5+o.ph)*12-9)*dt}
+    else if(S.amb==='snow'){o.y+=(16+o.sp*18)*dt;o.x+=Math.sin(T+o.ph)*9*dt}
+    else{o.x+=Math.sin(T*.8+o.ph)*10*dt;o.y+=Math.cos(T*.6+o.ph)*8*dt}
+    if(o.y>GY+8||o.x<-6||o.x>W+6||o.y<-6){o.x=Math.random()*(W+20)-10;o.y=S.amb==='fly'?Math.random()*GY:-4;if(S.amb==='fly')o.y=rnd(GY*.3,GY-4)}
+  }
+  G.lastCam=G.cam;
+}
+function drawAmb(sk){
+  const S=SE[sk];
+  for(const o of G.amb){
+    if(S.amb==='petal'){R(o.x,o.y,2,1,'#ffb7d5');R(o.x+1,o.y+1,2,1,'#ff8fbf')}
+    else if(S.amb==='leaf'){R(o.x,o.y,3,2,['#e0742a','#c24a1e','#e8b030'][Math.floor(o.ph)%3])}
+    else if(S.amb==='snow'){const s=o.sp>1.2?2:1;R(o.x,o.y,s,s,'#fff')}
+    else{const b=(Math.sin(T*3+o.ph)+1)/2;const ga=ctx.globalAlpha;ctx.globalAlpha=ga*(.25+.6*b);D(o.x,o.y,2,'#fff6a0');ctx.globalAlpha=ga*b;R(o.x,o.y,2,2,'#fff');ctx.globalAlpha=ga}
+  }
+}
+function frontGrass(sk){
+  const S=SE[sk],cell=37,i0=Math.floor(G.cam*1.15/cell)-1;
+  for(let i=i0;i<=i0+W/cell+2;i++){const hv=hs(i*8.3);if(hv>.6)continue;const x=i*cell-G.cam*1.15+hv*20;
+    R(x,GY+3,1,5,S.gt);R(x+2,GY+1,1,7,S.gm);R(x+4,GY+4,1,4,S.gt)}
+}
+
+/* ---------- render ---------- */
+function render(){
+  ctx.save();
+  if(G.shake>0){ctx.translate(Math.round(rnd(-2,2)),Math.round(rnd(-1,1)))}
+  const cam=Math.round(G.cam);
+  ctx.globalAlpha=1;scene(G.sA,cam,T);
+  if(G.bl>0){ctx.globalAlpha=G.bl;scene(G.sB,cam,T);ctx.globalAlpha=1}
+  const sk=G.bl>.5?G.sB:G.sA,S=SE[sk];
+  // deco
+  for(const d of G.deco){const x=d.x-cam;if(x<-20||x>W+20)continue;
+    if(d.t==='stone'){R(x-7,GY-9,14,9,'#7b8794');R(x-7,GY-9,14,2,'#a6b1bd');R(x-7,GY-3,14,3,'#5f6b78');R(x-5,GY-6,3,1,'#9aa5b1');
+      if(sk==='winter'){R(x-8,GY-12,16,4,'#fff');R(x-6,GY-13,12,1,'#fff')}else if(sk!=='autumn'){R(x-6,GY-11,7,3,'#5fc050');R(x-3,GY-12,4,1,'#7be35a')}}
+    else if(d.t==='gem'&&!d.got){const y=GY-d.y+Math.sin(T*4+d.x)*1.5;R(x-1,y-4,2,1,'#a0f0ff');R(x-2,y-3,4,1,'#4de1ff');R(x-3,y-2,6,2,'#4de1ff');R(x-2,y,4,1,'#27b5dd');R(x-1,y+1,2,1,'#27b5dd');R(x-2,y-3,1,1,'#fff')}}
+  if(G.flag){const x=G.flag.x-cam;
+    for(let k=0;k<5;k++)for(let j=0;j<2;j++)R(x-14+k*6,GY+j*3,3,3,(k+j)%2?'#fff':'#222');
+    R(x,GY-48,2,48,'#e9e0c8');D(x+1,GY-49,2,'#ffd35a');
+    for(let k=0;k<14;k++){const w=Math.round(Math.sin(T*6+k*.5)*1.5);R(x+2+k,GY-47+w,1,14,k<5?'#ff7fae':'#ffd35a')}
+    R(x+6,GY-43+Math.round(Math.sin(T*6+3)*1.5),5,5,'#fff')}
+  // enemy
+  if(G.enemy)drawEnemy(G.enemy);
+  // hero
+  const p=G.p,hx=p.x-cam;
+  ctx.globalAlpha=.28;const sw=Math.max(4,10-p.y*.1);R(hx-sw/2,GY-1,sw,2,'#000');ctx.globalAlpha=1;
+  if(!(p.hurt>0&&Math.floor(T*14)%2))drawHero(ctx,hx,GY-p.y,{dir:p.face,anim:p.anim,air:!p.onG,walking:p.moving,cast:p.cast>0,win:p.win,t:T});
+  // bolt
+  if(G.bolt){const b=G.bolt,x=b.x-cam,y=GY-b.y;R(x-1,y-4,2,8,'#ffe27a');R(x-4,y-1,8,2,'#ffe27a');R(x-2,y-2,4,4,'#fff');R(x-3,y-3,1,1,'#ff9ec4');R(x+2,y+2,1,1,'#ff9ec4')}
+  // particles
+  for(const q of G.parts){ctx.globalAlpha=Math.max(0,q.l/q.m);R(q.x-cam,q.y,q.s,q.s,q.c)}ctx.globalAlpha=1;
+  drawAmb(sk);
+  frontGrass(sk);
+  // floaters
+  ctx.font='800 9px Nunito,sans-serif';ctx.textAlign='center';
+  for(const f of G.floaters){ctx.globalAlpha=Math.min(1,(1.1-f.t)*1.6);ctx.lineWidth=3;ctx.strokeStyle='#0b241e';ctx.strokeText(f.txt,f.x-cam,f.y-f.t*18);ctx.fillStyle=f.c;ctx.fillText(f.txt,f.x-cam,f.y-f.t*18)}
+  ctx.globalAlpha=1;ctx.restore();
+}
+
+/* ---------- update ---------- */
+function update(dt){
+  if(G.sA!==G.sB){G.bl+=dt/2.6;if(G.bl>=1){G.sA=G.sB;G.bl=0;initAmb()}}
+  if(G.mode==='menu')demo(dt);else play(dt);
+  const hx=G.mode==='menu'?W*.14:Math.min(W*.28,120),target=G.p.x-hx;
+  if(G.mode==='menu')G.cam=target;else G.cam+=(target-G.cam)*Math.min(1,dt*7);
+  {const gt=Math.round(H*(GYR+(G.mode==='play'&&(G.st==='walk'||G.st==='win')?.07:0)));gyF+=(gt-gyF)*Math.min(1,dt*5);GY=Math.round(gyF)}
+  spawnDeco();
+  ambient(G.bl>.5?G.sB:G.sA,dt);
+  for(const q of G.parts){q.l-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=q.g*dt}G.parts=G.parts.filter(q=>q.l>0);
+  for(const f of G.floaters)f.t+=dt;G.floaters=G.floaters.filter(f=>f.t<1.1);
+  if(G.shake>0)G.shake-=dt;
+  G.after=G.after.filter(a=>{a.t-=dt;if(a.t<=0){a.fn();return false}return true});
+}
+function demo(dt){
+  const p=G.p;let nearStone=false;
+  for(const d of G.deco)if(d.t==='stone'&&d.x>p.x&&d.x-p.x<26)nearStone=true;
+  if(nearStone&&p.onG)jump();
+  movePlayer(dt,1);
+  G.demoT+=dt;if(G.demoT>9){G.demoT=0;changeSeason(ORDER[(ORDER.indexOf(G.sB)+1)%4])}
+}
+function changeSeason(s){if(s!==G.sB){G.sB=s;G.bl=.001}}
+function play(dt){
+  const p=G.p;let dir=0;
+  if(G.st==='walk'){dir=(keys.r?1:0)-(keys.l?1:0);if(SAVE.auto&&!keys.l)dir=1}
+  movePlayer(dt,dir);
+  // spawn
+  if(G.st==='walk'&&!G.enemy&&!G.flag&&G.queue.length){
+    G.spawnT+=dt*(p.moving?1:.25);
+    if(G.spawnT>G.spawnAt*.6&&!G.warned){G.warned=true;setWalkPanel(true)}
+    if(G.spawnT>=G.spawnAt)spawnEnemy();
+  }
+  if(G.flag&&G.st==='walk'&&p.x>=G.flag.x-10)win();
+  // enemy
+  const e=G.enemy;
+  if(e){e.t+=dt;if(e.lunge>0)e.lunge-=dt;
+    if(e.state==='in'){e.vy-=520*dt;e.h+=e.vy*dt;if(e.h<=0){e.h=0;e.state='idle';G.shake=.18;burst(e.x,GY-1,['#fff','#d9cfff'],8,40,.4,0)}}
+    else if(e.state==='flee'){e.x+=150*dt;e.h=Math.abs(Math.sin(e.t*12))*5;if(e.x>G.cam+W+40)G.enemy=null}
+    else if(e.state==='dead'){e.dead+=dt;if(e.dead>.35)G.enemy=null}}
+  // cast + bolt
+  if(G.st==='cast'&&G.castT>0){G.castT-=dt;if(G.castT<=0&&e){G.bolt={x:p.x+13,y:p.y+16};SFX.cast()}}
+  if(G.bolt&&e){const b=G.bolt;b.x+=300*dt;if(Math.random()<.8)G.parts.push({x:b.x-4,y:GY-b.y+rnd(-2,2),vx:-20,vy:rnd(-10,10),l:.3,m:.3,c:pickOne(['#ffe27a','#ff9ec4','#fff']),s:1,g:0});
+    if(b.x>=e.x-8){G.bolt=null;defeat()}}
+  if(p.win>0&&p.onG&&Math.random()<.02)jump();
+}
+
+/* ---------- gameplay flow ---------- */
+function startLevel(lv){
+  closeScreens();
+  G.level=lv;G.paused=false;
+  const ids=shuffle(lv.qs);G.queue=ids.map(i=>Q[i]);G.total=ids.length;G.solved=0;G.hearts=5;G.score=0;G.streak=0;G.wrong=0;G.missed=new Set();G.status={};G.firstTry=new Set();
+  G.st='walk';G.spawnT=0;G.spawnAt=1.8;G.warned=false;G.half=false;
+  setMode('play');newScene(lv.season);
+  $('#hud').hidden=false;$('#panel').hidden=false;
+  $('#hLevel').textContent=lv.review?'Повторение':'Уровень '+lv.id;$('#hSeasonK').textContent=SE[lv.season].kk;
+  hudHearts();hudScore();hudProg();setWalkPanel(false);setSt('walk');
+  banner(lv.review?'Повторение ошибок':'Уровень '+lv.id,SE[lv.season].ru+' · '+SE[lv.season].kk);
+}
+function setSt(s){G.st=s;app.dataset.st=s==='ask'?'ask':s==='learn'?'learn':'walk'}
+function banner(t,s){$('#banT').textContent=t;$('#banS').textContent=s;const b=$('#banner');b.classList.add('on');clearTimeout(banner.h);banner.h=setTimeout(()=>b.classList.remove('on'),2600)}
+function pipsHtml(){
+  const ids=G.level.qs.length?G.levelIds:[];let h='';
+  for(const n of G.levelIds){const s=G.status[n];h+=`<i class="${s==='done'?'done':s==='miss'?'miss':''}${G.cur&&G.cur.n===n&&(G.st==='ask'||G.st==='learn')?' cur':''}"></i>`}
+  return h;
+}
+function renderPips(){$('#pips').innerHTML=pipsHtml()}
+function setWalkPanel(soon){
+  const pn=$('#panel');pn.dataset.mode='walk';setSt('walk');
+  $('#plabel').textContent=G.flag?'Финиш рядом':'Вперёд!';
+  G.levelIds=G.levelIds&&G.levelIdsFor===G.level?G.levelIds:(G.levelIdsFor=G.level,G.level.qs.map(i=>Q[i].n));
+  renderPips();
+  $('#pwalk').innerHTML=(G.flag?'<span class="soon">Беги к финишному флагу!</span> ':(soon?'<span class="soon">Впереди монстр, приготовься!</span> ':'Иди вперёд: <kbd>→</kbd> или <kbd>D</kbd>. Прыжок: <kbd>Пробел</kbd>, можно прыгнуть дважды. Собирай кристаллы. ')) +
+    ' <span style="opacity:.7">Пауза: <kbd>Esc</kbd>, заново: <kbd>R</kbd></span>';
+}
+function makeOptions(q){
+  const ci=Q.indexOf(q),L=q.a.length,norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),cn=norm(q.a),c=[];
+  for(let i=0;i<Q.length;i++){if(i===ci)continue;const a=Q[i].a,n=norm(a);if(!n||n===cn||n.includes(cn)||cn.includes(n))continue;
+    c.push({a,n,s:Math.abs(a.length-L)+Math.min(Math.abs(i-ci),60)*.35+Math.random()*28})}
+  c.sort((x,y)=>x.s-y.s);const pk=[];for(const o of c){if(pk.length>=3)break;if(pk.some(p=>p.n===o.n))continue;pk.push(o)}
+  return shuffle([{a:q.a,ok:true},...pk.map(p=>({a:p.a,ok:false}))]);
+}
+function showAsk(){
+  const q=G.cur;G.opts=makeOptions(q);const pn=$('#panel');pn.dataset.mode='ask';setSt('ask');
+  $('#plabel').textContent=`Монстр! Вопрос ${Math.min(G.solved+1,G.total)} из ${G.total}`;
+  $('#pq').textContent=q.q;
+  $('#opts').innerHTML=G.opts.map((o,i)=>`<button class="opt" data-i="${i}"><span class="k">${i+1}</span><span class="t"></span></button>`).join('');
+  [...$('#opts').children].forEach((b,i)=>{b.querySelector('.t').textContent=G.opts[i].a;b.onclick=()=>{b.blur();pick(i)}});
+  $('#plearn').innerHTML='';pn.scrollTop=0;renderPips();
+}
+function stat(q,ok){const s=SAVE.st[q.n]||{ok:0,bad:0,last:-1};if(ok)s.ok++;else s.bad++;s.last=ok?1:0;SAVE.st[q.n]=s;persist()}
+function pick(i){
+  if(G.st!=='ask'||G.paused)return;
+  const o=G.opts[i],q=G.cur,btns=[...$('#opts').children];
+  btns.forEach(b=>b.disabled=true);
+  const p=G.p,e=G.enemy;
+  if(o.ok){
+    btns[i].classList.add('good');stat(q,true);
+    G.queue.shift();G.solved++;G.status[q.n]='done';if(!G.missed.has(q.n))G.firstTry.add(q.n);
+    G.st='cast';G.castT=.22;p.cast=.5;SFX.good();$('#plabel').textContent='Дұрыс! Правильно!';
+    renderPips();hudProg();
+  }else{
+    btns[i].classList.add('bad');btns.forEach((b,k)=>{if(G.opts[k].ok)b.classList.add('good')});
+    stat(q,false);G.missed.add(q.n);G.status[q.n]='miss';G.queue.push(G.queue.shift());
+    G.hearts--;G.wrong++;G.streak=0;p.hurt=.7;G.shake=.3;SFX.bad();hudHearts(true);
+    $('#flash').classList.add('on');setTimeout(()=>$('#flash').classList.remove('on'),90);
+    if(e)e.lunge=.35;burst(p.x,GY-18,['#ff6b7f','#ffb0bb'],10,50,.5,80);
+    setSt('learn');$('#panel').dataset.mode='learn';$('#plabel').textContent='Запомни правильный ответ';
+    const ev=q.e?q.e.slice(0,240)+(q.e.length>240?'…':''):'';
+    $('#plearn').innerHTML=`<div>Правильно: <b id="lAns"></b></div>${ev?'<div class="ev" id="lEv"></div>':''}<button class="btn" id="lNext">${G.hearts<=0?'Дальше':'Понятно, дальше'} <small>Enter</small></button>`;
+    $('#lAns').textContent=q.a;if(ev)$('#lEv').textContent='Дәлел: '+ev;
+    $('#lNext').onclick=nextAfterLearn;renderPips();
+    const pn=$('#panel');setTimeout(()=>{pn.scrollTop=pn.scrollHeight},50);
+  }
+}
+function nextAfterLearn(){
+  if(G.st!=='learn')return;
+  if(G.hearts<=0){lose();return}
+  if(G.enemy)G.enemy.state='flee';
+  G.spawnT=0;G.spawnAt=rnd(2,3);G.warned=false;setWalkPanel(false);
+}
+function defeat(){
+  const e=G.enemy,p=G.p;if(!e)return;
+  e.state='dead';e.dead=0;G.shake=.2;SFX.hit();
+  burst(e.x,GY-e.h-12,[ECOL[e.col].b,ECOL[e.col].h,'#fff','#ffd35a'],26,85,.8,120);
+  const first=G.firstTry.has(G.cur.n),gain=first?150:100;G.score+=gain;floater(e.x,GY-34,'+'+gain);hudScore();
+  G.streak++;if(G.streak>=3&&G.hearts<5){G.hearts++;G.streak=0;hudHearts(false,true);SFX.heal();burst(p.x,GY-20,['#ff7fae','#fff'],10,40,.6,-20);floater(p.x,GY-44,'+1 жизнь','#ff9ec4')}
+  G.spawnT=0;G.spawnAt=rnd(2.2,3.4);G.warned=false;
+  if(G.queue.length===0){G.flag={x:p.x+Math.min(W*.62,240)}}
+  else if(!G.half&&G.solved>=Math.floor(G.total/2)){G.half=true;const nx=ORDER[(ORDER.indexOf(G.sA)+1)%4];changeSeason(nx);banner(SE[nx].ru+' · '+SE[nx].kk,'Сезон сменился');$('#hSeasonK').textContent=SE[nx].kk}
+  setWalkPanel(false);
+}
+function win(){
+  if(G.st==='win')return;
+  setSt('win');app.dataset.st='win';const p=G.p;p.win=1;p.cast=0;
+  const m=G.wrong,stars=m<=1?3:m<=3?2:1;
+  if(!G.level.review&&(SAVE.stars[G.level.id]||0)<stars){SAVE.stars[G.level.id]=stars;persist()}
+  SFX.win();
+  for(let k=0;k<5;k++)G.after.push({t:k*.18,fn:()=>burst(p.x+rnd(-40,40),GY-rnd(40,90),['#ff7fae','#ffd35a','#74e8c4','#fff','#9a7df0'],30,110,1.3,90)});
+  G.after.push({t:1.6,fn:()=>showWin(stars)});
+}
+function starSvg(on,size){return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><path d="M12 2l3 7 7.5.6-5.7 4.9 1.8 7.3L12 17.8 5.4 21.8l1.8-7.3L1.5 9.6 9 9z" fill="${on?'#ffd35a':'#3a4a45'}" stroke="${on?'#b98a1a':'#2a3733'}" stroke-width="1.2" stroke-linejoin="round"/></svg>`}
+function reviewList(ids){return [...ids].map(n=>Q[n-1]).filter(Boolean).map(q=>`<p>${esc(q.q)}<br><b>${esc(q.a)}</b></p>`).join('')}
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function showWin(stars){
+  $('#winT').textContent=G.level.review?'Повторение завершено!':'Уровень '+G.level.id+' пройден!';
+  $('#winStars').innerHTML=[1,2,3].map(i=>starSvg(i<=stars,54)).join('');
+  $('#winStats').innerHTML=`<div>Ошибок <b>${G.wrong}</b></div><div>Очки <b>${G.score}</b></div><div>Жизней <b>${Math.max(0,G.hearts)}</b></div>`;
+  const rv=$('#winRev');if(G.missed.size){rv.hidden=false;rv.innerHTML='<h3>Повтори эти ответы</h3>'+reviewList(G.missed)}else rv.hidden=true;
+  const nx=LEVELS[G.level.id];const wn=$('#wNext');wn.style.display=G.level.review||!nx?'none':'';wn.onclick=()=>startLevel(nx);
+  $('#win').classList.add('on');app.dataset.st='menu';
+}
+function lose(){
+  setSt('lose');app.dataset.st='menu';
+  $('#loseRev').innerHTML='<h3 style="margin:0 0 6px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--gold)">Ошибки этой попытки</h3>'+reviewList(G.missed);
+  $('#lose').classList.add('on');
+}
+function hudHearts(hit,heal){
+  const el=$('#hearts');let h='';
+  const m=[[0,1,1,0,0,1,1,0],[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1],[0,1,1,1,1,1,1,0],[0,0,1,1,1,1,0,0],[0,0,0,1,1,0,0,0]];
+  for(let i=0;i<5;i++){const on=i<G.hearts;let r='';m.forEach((row,y)=>row.forEach((v,x)=>{if(v)r+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${on?(x<3&&y<2?'#ff9bb8':'#ff4f7a'):'#33423f'}"/>`}));
+    h+=`<svg viewBox="0 0 8 6" shape-rendering="crispEdges" class="${(hit&&i===G.hearts)||(heal&&i===G.hearts-1)?'pop':''}">${r}</svg>`}
+  el.innerHTML=h;
+}
+function hudScore(){$('#hScore').textContent=G.score}
+function hudProg(){$('#hProg').textContent=G.solved+' / '+G.total;$('#hBar').style.width=(G.solved/G.total*100)+'%'}
+function closeScreens(){document.querySelectorAll('.screen.on').forEach(s=>s.classList.remove('on'))}
+
+/* ---------- menus ---------- */
+function learnedCount(){let n=0;for(const q of Q){const s=SAVE.st[q.n];if(s&&s.last===1)n++}return n}
+function weakIds(){return Q.filter(q=>{const s=SAVE.st[q.n];return s&&s.last===0}).map(q=>Q.indexOf(q))}
+function nextLevel(){return LEVELS.find(l=>!SAVE.stars[l.id])||LEVELS[0]}
+function showMenu(){
+  closeScreens();G.paused=false;
+  $('#hud').hidden=true;$('#panel').hidden=true;$('#banner').classList.remove('on');app.dataset.st='menu';G.st='menu';
+  setMode('menu');newScene(pickOne(ORDER));G.demoT=0;
+  const nl=nextLevel();$('#mPlaySub').textContent='· уровень '+nl.id;
+  const wk=weakIds().length;$('#mRevN').textContent=wk?'· '+wk:'';$('#mReview').disabled=!wk;
+  $('#mLearned').innerHTML=`Выучено: <b>${learnedCount()}</b> из ${Q.length}`;
+  syncToggles();$('#menu').classList.add('on');
+}
+function syncToggles(){['tgAuto','tgAuto2'].forEach(i=>$('#'+i).setAttribute('aria-pressed',SAVE.auto));['tgSound','tgSound2'].forEach(i=>$('#'+i).setAttribute('aria-pressed',SAVE.sound))}
+function showLevels(){
+  const g=$('#lvGrid');g.innerHTML='';
+  for(const lv of LEVELS){const s=SAVE.stars[lv.id]||0,S=SE[lv.season];
+    const b=document.createElement('button');b.className='lv';
+    b.innerHTML=`<span class="sw" style="background:${S.sw}"></span><span class="n">${lv.id}</span><span class="s">${S.ru} · ${S.kk}</span><span class="r">вопросы ${Q[lv.qs[0]].n}–${Q[lv.qs[lv.qs.length-1]].n}</span><span class="stars">${[1,2,3].map(i=>starSvg(i<=s,18)).join('')}</span>`;
+    b.onclick=()=>startLevel(lv);g.appendChild(b)}
+  $('#levels').classList.add('on');
+}
+function startReview(){
+  const w=shuffle(weakIds()).slice(0,PER);if(!w.length)return;
+  startLevel({id:'R',qs:w,season:pickOne(ORDER),review:true});
+}
+function pause(on){
+  if(G.mode!=='play'||['win','lose'].includes(G.st))return;
+  G.paused=on;$('#pause').classList.toggle('on',on);syncToggles();
+}
+function toggleAuto(){SAVE.auto=!SAVE.auto;persist();syncToggles()}
+function toggleSound(){SAVE.sound=!SAVE.sound;persist();syncToggles();if(SAVE.sound)SFX.gem()}
+$('#mPlay').onclick=()=>startLevel(nextLevel());
+$('#mLevels').onclick=showLevels;$('#mReview').onclick=startReview;
+$('#lvClose').onclick=()=>$('#levels').classList.remove('on');
+['tgAuto','tgAuto2'].forEach(i=>$('#'+i).onclick=toggleAuto);['tgSound','tgSound2'].forEach(i=>$('#'+i).onclick=toggleSound);
+$('#bSound').onclick=toggleSound;$('#bPause').onclick=()=>pause(true);
+$('#pResume').onclick=()=>pause(false);$('#pRestart').onclick=()=>{pause(false);startLevel(G.level)};$('#pMenu').onclick=showMenu;
+$('#wAgain').onclick=()=>startLevel(G.level);$('#wMenu').onclick=showMenu;$('#lAgain').onclick=()=>startLevel(G.level);$('#lMenu').onclick=showMenu;
+
+/* ---------- input ---------- */
+addEventListener('keydown',e=>{
+  if(e.repeat&&e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+  const k=e.key;
+  if(G.mode==='play'&&!G.paused){
+    if(k==='ArrowRight'||k==='d'||k==='D'||k==='в'||k==='В'){keys.r=1;e.preventDefault()}
+    else if(k==='ArrowLeft'||k==='a'||k==='A'||k==='ф'||k==='Ф'){keys.l=1;e.preventDefault()}
+    else if((k===' '||k==='ArrowUp'||k==='w'||k==='W'||k==='ц')&&(G.st==='walk'||G.st==='win')){e.preventDefault();jump()}
+    else if(k>='1'&&k<='4'&&G.st==='ask'){pick(+k-1)}
+    else if(k==='Enter'&&G.st==='learn'){e.preventDefault();nextAfterLearn()}
+    else if(k==='r'||k==='R'||k==='к'||k==='К'){if(G.st!=='win')startLevel(G.level)}
+    else if(k==='Escape')pause(true);
+  }else if(G.mode==='play'&&G.paused&&k==='Escape')pause(false);
+  else if(k==='Escape'&&$('#levels').classList.contains('on'))$('#levels').classList.remove('on');
+  if(k===' '&&document.activeElement&&document.activeElement.tagName==='BUTTON'&&G.mode==='play')e.preventDefault();
+});
+addEventListener('keyup',e=>{const k=e.key;if(k==='ArrowRight'||k==='d'||k==='D'||k==='в'||k==='В')keys.r=0;if(k==='ArrowLeft'||k==='a'||k==='A'||k==='ф'||k==='Ф')keys.l=0});
+addEventListener('blur',()=>{keys.l=keys.r=0});
+const hold=(id,k)=>{const b=$(id);const on=e=>{e.preventDefault();keys[k]=1;b.classList.add('down')},off=e=>{keys[k]=0;b.classList.remove('down')};b.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(t=>b.addEventListener(t,off))};
+hold('#tL','l');hold('#tR','r');
+$('#tJ').addEventListener('pointerdown',e=>{e.preventDefault();if(G.st==='walk')jump()});
+
+/* hero portrait */
+(function(){const c=$('#portrait').getContext('2d');c.imageSmoothingEnabled=false;drawHero(c,15,38,{dir:1,anim:0,air:false,walking:false,t:0})})();
+
+/* ---------- loop ---------- */
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(!G.paused){T+=dt;update(dt)}
+  render();requestAnimationFrame(frame);
+}
+showMenu();
+requestAnimationFrame(t=>{last=t;frame(t)});
+window.__ya={G,LEVELS,Q,pick,startLevel,SAVE,keys,jump,get W(){return W},get GY(){return GY}};
+})();
+</script>
